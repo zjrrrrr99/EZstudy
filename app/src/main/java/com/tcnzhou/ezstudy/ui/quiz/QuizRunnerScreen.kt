@@ -254,6 +254,45 @@ private fun PracticeRunner(
 
     val currentPage = pagerState.currentPage
 
+    // 提交按钮固定在页面底部，所以提交逻辑要按「当前页」来执行，而不是绑在某一道题的滑动页里
+    fun submitAt(page: Int) {
+        val bundle = items[page]
+        val question = bundle.question
+        val type = QuestionType.fromName(question.type)
+        val state = states[page]
+        if (state.submitted) return
+        if (type.hasOptions && state.selectedLabels.isEmpty()) {
+            notify("先选一个答案")
+            return
+        }
+        if (!type.hasOptions && type.autoGraded && state.textAnswer.isBlank()) {
+            notify("先填答案")
+            return
+        }
+        if (!type.autoGraded) {
+            // 主观题：不判分，直接展开参考答案，等用户自评
+            states = states.toMutableList().also { it[page] = state.copy(submitted = true, lastCorrect = null) }
+            return
+        }
+        val userAnswer = if (type.hasOptions) {
+            state.selectedLabels.sorted().joinToString("")
+        } else {
+            state.textAnswer.trim()
+        }
+        val ok = Grader.isCorrect(type, question.answer, userAnswer)
+        states = states.toMutableList().also { it[page] = state.copy(submitted = true, lastCorrect = ok) }
+        if (ok) correctCount += 1 else wrongCount += 1
+        val elapsed = System.currentTimeMillis() - questionStartedAt
+        scope.launch {
+            repo.recordAttempt(
+                questionId = question.id,
+                isCorrect = ok,
+                userAnswer = userAnswer,
+                durationMs = elapsed,
+            )
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -299,36 +338,6 @@ private fun PracticeRunner(
             fun currentUserAnswer(): String = when {
                 type.hasOptions -> state.selectedLabels.sorted().joinToString("")
                 else -> state.textAnswer.trim()
-            }
-
-            fun submit() {
-                if (state.submitted) return
-                if (type.hasOptions && state.selectedLabels.isEmpty()) {
-                    notify("先选一个答案")
-                    return
-                }
-                if (!type.hasOptions && type.autoGraded && state.textAnswer.isBlank()) {
-                    notify("先填答案")
-                    return
-                }
-                if (!type.autoGraded) {
-                    // 主观题：不判分，直接展开参考答案，等用户自评
-                    updateState { it.copy(submitted = true, lastCorrect = null) }
-                    return
-                }
-                val userAnswer = currentUserAnswer()
-                val ok = Grader.isCorrect(type, question.answer, userAnswer)
-                updateState { it.copy(submitted = true, lastCorrect = ok) }
-                if (ok) correctCount += 1 else wrongCount += 1
-                val elapsed = System.currentTimeMillis() - questionStartedAt
-                scope.launch {
-                    repo.recordAttempt(
-                        questionId = question.id,
-                        isCorrect = ok,
-                        userAnswer = userAnswer,
-                        durationMs = elapsed,
-                    )
-                }
             }
 
             fun rate(rating: SelfRating) {
@@ -436,13 +445,7 @@ private fun PracticeRunner(
                     onTextChange = { text -> if (!state.submitted) updateState { it.copy(textAnswer = text) } },
                 )
 
-                if (!state.submitted) {
-                    PrimaryButton(
-                        text = if (type.autoGraded) "提交" else "看参考答案",
-                        onClick = { submit() },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
+                if (state.submitted) {
                     FeedbackArea(
                         type = type,
                         bundle = bundle,
@@ -454,14 +457,38 @@ private fun PracticeRunner(
                     if (!type.autoGraded) {
                         SelfRatingRow(onRate = { rating -> rate(rating) })
                     }
+                }
+            }
+        }
 
-                    if (page == items.lastIndex) {
-                        PrimaryButton(
-                            text = "查看结果",
-                            onClick = { finished = true },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+        // 固定在页面底部的按钮：提交 / 看参考答案 / （最后一题）查看结果
+        val bottomBundle = items.getOrNull(currentPage)
+        val bottomState = states.getOrNull(currentPage)
+        val bottomType = bottomBundle?.let { QuestionType.fromName(it.question.type) }
+        if (bottomBundle != null && bottomState != null) {
+            if (!bottomState.submitted) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = EzDimens.screenPadding, vertical = EzDimens.s),
+                ) {
+                    PrimaryButton(
+                        text = if (bottomType?.autoGraded == true) "提交" else "看参考答案",
+                        onClick = { submitAt(currentPage) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            } else if (currentPage == items.lastIndex) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = EzDimens.screenPadding, vertical = EzDimens.s),
+                ) {
+                    PrimaryButton(
+                        text = "查看结果",
+                        onClick = { finished = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
