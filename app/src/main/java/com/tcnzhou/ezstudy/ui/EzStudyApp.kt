@@ -1,4 +1,4 @@
-package com.tcnzhou.ezstudy.ui
+﻿package com.tcnzhou.ezstudy.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
@@ -17,15 +17,19 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
@@ -55,6 +59,7 @@ import com.tcnzhou.ezstudy.ui.settings.SettingsScreen
 import com.tcnzhou.ezstudy.ui.stats.StatsScreen
 import com.tcnzhou.ezstudy.ui.theme.EZstudyTheme
 import com.tcnzhou.ezstudy.ui.wrongbook.WrongBookScreen
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,8 +75,24 @@ fun EzStudyApp(
     val scope = rememberCoroutineScope()
     val saveableStateHolder = rememberSaveableStateHolder()
 
+    // 提示条显示时长减半：默认 Short 约 4 秒，这里 2 秒自动收起
+    var notifySeq by remember { mutableIntStateOf(0) }
     val notify: (String) -> Unit = { message ->
-        scope.launch { snackbarHostState.showSnackbar(message) }
+        notifySeq += 1
+        val seq = notifySeq
+        snackbarHostState.currentSnackbarData?.dismiss()
+        scope.launch {
+            launch {
+                snackbarHostState.showSnackbar(
+                    message = message,
+                    duration = SnackbarDuration.Indefinite,
+                )
+            }
+            delay(SNACKBAR_DURATION_MS)
+            if (seq == notifySeq) {
+                snackbarHostState.currentSnackbarData?.dismiss()
+            }
+        }
     }
 
     BackHandler(enabled = nav.canPop) { nav.pop() }
@@ -350,3 +371,5 @@ private fun EzStudyAppPreview() {
         EzStudyApp()
     }
 }
+
+private const val SNACKBAR_DURATION_MS = 2_000L

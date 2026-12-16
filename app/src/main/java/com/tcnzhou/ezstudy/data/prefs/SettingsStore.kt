@@ -45,6 +45,11 @@ class SettingsStore(context: Context) {
         get() = prefs.getString(KEY_THEME_MODE, THEME_SYSTEM) ?: THEME_SYSTEM
         set(value) = prefs.edit().putString(KEY_THEME_MODE, value).apply()
 
+    /** 做题时是否展示「我的笔记」卡片（默认关闭）。 */
+    var showNotesInQuiz: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_NOTES, false)
+        set(value) = prefs.edit().putBoolean(KEY_SHOW_NOTES, value).apply()
+
     companion object {
         private const val PREF_NAME = "ezstudy_settings"
         private const val KEY_BASE_URL = "ai_base_url"
@@ -52,6 +57,7 @@ class SettingsStore(context: Context) {
         private const val KEY_MODEL = "ai_model"
         private const val KEY_NICKNAME = "nickname"
         private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_SHOW_NOTES = "show_notes_in_quiz"
 
         const val DEFAULT_NICKNAME = "EZstudy 用户"
         const val THEME_SYSTEM = "system"

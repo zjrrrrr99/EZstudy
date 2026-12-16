@@ -16,6 +16,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,6 +64,7 @@ fun SettingsScreen(
     var busy by rememberSaveable { mutableStateOf(false) }
     var showClearConfirm by rememberSaveable { mutableStateOf(false) }
     var showThemeDialog by rememberSaveable { mutableStateOf(false) }
+    var showNotes by rememberSaveable { mutableStateOf(settings.showNotesInQuiz) }
 
     Column(
         modifier = Modifier
@@ -83,6 +85,39 @@ fun SettingsScreen(
                 subtitle = themeLabel(themeMode),
                 onClick = { showThemeDialog = true },
             )
+        }
+
+        AppCard(contentPadding = 0.dp, spacing = 0.dp) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = EzDimens.rowMinHeight)
+                    .padding(horizontal = EzDimens.l, vertical = EzDimens.m),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(EzDimens.xs),
+                ) {
+                    Text(
+                        text = "做题时展示笔记",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "关闭时做题界面不显示「我的笔记」卡片；点「笔记」仍可查看和编辑",
+                        style = EzTheme.text.hint,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = showNotes,
+                    onCheckedChange = {
+                        showNotes = it
+                        settings.showNotesInQuiz = it
+                    },
+                )
+            }
         }
 
         AppCard(contentPadding = 0.dp, spacing = 0.dp) {

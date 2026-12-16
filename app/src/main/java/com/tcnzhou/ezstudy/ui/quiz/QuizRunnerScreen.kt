@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,6 +51,7 @@ import androidx.compose.ui.window.Dialog
 import com.tcnzhou.ezstudy.data.EzRepository
 import com.tcnzhou.ezstudy.data.QuestionBundle
 import com.tcnzhou.ezstudy.data.model.QuestionType
+import com.tcnzhou.ezstudy.data.prefs.SettingsStore
 import com.tcnzhou.ezstudy.ui.common.AppCard
 import com.tcnzhou.ezstudy.ui.common.ChipTone
 import com.tcnzhou.ezstudy.ui.common.EmptyState
@@ -122,6 +124,10 @@ fun QuizRunnerScreen(
     var items by remember { mutableStateOf<List<QuestionBundle>>(emptyList()) }
     var startIndex by remember { mutableIntStateOf(0) }
 
+    val context = LocalContext.current
+    val settings = remember { SettingsStore(context) }
+    val showNotes = settings.showNotesInQuiz
+
     LaunchedEffect(launch) {
         loading = true
         val loaded = when (launch.source) {
@@ -177,6 +183,7 @@ fun QuizRunnerScreen(
         launch.mode == QuizMode.Review -> ReviewPager(
             items = items,
             startIndex = startIndex,
+            showNotes = showNotes,
             onExit = onExit,
             repo = repo,
             notify = notify,
@@ -185,6 +192,7 @@ fun QuizRunnerScreen(
             repo = repo,
             items = items,
             startIndex = startIndex,
+            showNotes = showNotes,
             onExit = onExit,
             notify = notify,
         )
@@ -198,12 +206,16 @@ private fun PracticeRunner(
     repo: EzRepository,
     items: List<QuestionBundle>,
     startIndex: Int = 0,
+    showNotes: Boolean = false,
     onExit: () -> Unit,
     notify: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val pagerState = rememberPagerState(
+        initialPage = startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0)),
+        pageCount = { items.size },
+    )
 
-    var index by rememberSaveable { mutableIntStateOf(startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))) }
     var states by rememberSaveable(stateSaver = itemStatesSaver) {
         mutableStateOf(List(items.size) { ItemState() })
     }
@@ -223,7 +235,7 @@ private fun PracticeRunner(
     var notes by remember { mutableStateOf(items.associate { it.question.id to it.note }) }
     var noteTargetId by remember { mutableStateOf<Long?>(null) }
 
-    LaunchedEffect(index) {
+    LaunchedEffect(pagerState.currentPage) {
         questionStartedAt = System.currentTimeMillis()
     }
 
@@ -240,225 +252,217 @@ private fun PracticeRunner(
         return
     }
 
-    val bundle = items[index]
-    val question = bundle.question
-    val type = QuestionType.fromName(question.type)
-    val state = states[index]
+    val currentPage = pagerState.currentPage
 
-    fun updateState(transform: (ItemState) -> ItemState) {
-        states = states.toMutableList().also { it[index] = transform(it[index]) }
-    }
-
-    fun currentUserAnswer(): String = when {
-        type.hasOptions -> state.selectedLabels.sorted().joinToString("")
-        else -> state.textAnswer.trim()
-    }
-
-    fun submit() {
-        if (state.submitted) return
-        if (type.hasOptions && state.selectedLabels.isEmpty()) {
-            notify("先选一个答案")
-            return
-        }
-        if (!type.hasOptions && type.autoGraded && state.textAnswer.isBlank()) {
-            notify("先填答案")
-            return
-        }
-        if (!type.autoGraded) {
-            // 主观题：不判分，直接展开参考答案，等用户自评
-            updateState { it.copy(submitted = true, lastCorrect = null) }
-            return
-        }
-        val userAnswer = currentUserAnswer()
-        val ok = Grader.isCorrect(type, question.answer, userAnswer)
-        updateState { it.copy(submitted = true, lastCorrect = ok) }
-        if (ok) correctCount += 1 else wrongCount += 1
-        val elapsed = System.currentTimeMillis() - questionStartedAt
-        scope.launch {
-            repo.recordAttempt(
-                questionId = question.id,
-                isCorrect = ok,
-                userAnswer = userAnswer,
-                durationMs = elapsed,
-            )
-        }
-    }
-
-    fun goNext() {
-        if (index >= items.lastIndex) {
-            finished = true
-        } else {
-            index += 1
-        }
-    }
-
-    fun goPrev() {
-        if (index > 0) index -= 1
-    }
-
-    fun rate(rating: SelfRating) {
-        when (rating) {
-            SelfRating.Know -> knowCount += 1
-            SelfRating.Fuzzy -> fuzzyCount += 1
-            SelfRating.Unknown -> unknownCount += 1
-        }
-        scope.launch {
-            repo.recordAttempt(
-                questionId = question.id,
-                isCorrect = rating == SelfRating.Know,
-                userAnswer = state.textAnswer.trim(),
-                selfRating = rating.name,
-                durationMs = System.currentTimeMillis() - questionStartedAt,
-            )
-        }
-        goNext()
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(EzDimens.screenPadding),
-        verticalArrangement = Arrangement.spacedBy(EzDimens.m),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = EzDimens.screenPadding, vertical = EzDimens.s),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                text = "${index + 1} / ${items.size}",
+                text = "${currentPage + 1} / ${items.size}",
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "左右滑动翻题",
+                style = EzTheme.text.hint,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             TextButton(onClick = { showOverview = true }) { Text("总览") }
             TextButton(onClick = onExit) { Text("退出") }
         }
         LinearProgressIndicator(
-            progress = { (index + 1).toFloat() / items.size },
-            modifier = Modifier.fillMaxWidth(),
+            progress = { (currentPage + 1).toFloat() / items.size },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = EzDimens.screenPadding),
         )
 
-        AppCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SemanticChip(type.label)
-                if (question.numberInt > 0) {
-                    Text(
-                        text = "  #${question.numberInt}",
-                        style = EzTheme.text.hint,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { updateState { s -> s.copy(flagged = !s.flagged) } }) {
-                    Text(
-                        text = if (state.flagged) "⚑ 存疑" else "⚐ 存疑",
-                        color = if (state.flagged) {
-                            EzTheme.color.warning
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
-                TextButton(
-                    onClick = {
-                        val next = question.id !in favoriteIds
-                        favoriteIds = if (next) favoriteIds + question.id else favoriteIds - question.id
-                        scope.launch { repo.setFavorite(question.id, next) }
-                    },
-                ) {
-                    Text(
-                        text = if (question.id in favoriteIds) "★ 收藏" else "☆ 收藏",
-                        color = if (question.id in favoriteIds) {
-                            EzTheme.color.warning
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
-                TextButton(onClick = { noteTargetId = question.id }) { Text("笔记") }
-            }
-            Text(text = question.stem, style = EzTheme.text.question)
-        }
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) { page ->
+            val bundle = items[page]
+            val question = bundle.question
+            val type = QuestionType.fromName(question.type)
+            val state = states[page]
 
-        // 作答前也能看到自己刚记的笔记
-        if (!state.submitted && notes[question.id].orEmpty().isNotBlank()) {
-            AppCard {
-                Text(text = "我的笔记", style = MaterialTheme.typography.titleMedium)
-                Text(text = notes[question.id].orEmpty(), style = EzTheme.text.analysis)
+            fun updateState(transform: (ItemState) -> ItemState) {
+                states = states.toMutableList().also { it[page] = transform(it[page]) }
             }
-        }
 
-        AnswerArea(
-            type = type,
-            bundle = bundle,
-            submitted = state.submitted,
-            selectedLabels = state.selectedLabels,
-            onToggleOption = { label ->
-                if (!state.submitted) {
-                    updateState { s ->
-                        s.copy(
-                            selectedLabels = if (type == QuestionType.Multiple) {
-                                if (label in s.selectedLabels) {
-                                    s.selectedLabels - label
+            fun currentUserAnswer(): String = when {
+                type.hasOptions -> state.selectedLabels.sorted().joinToString("")
+                else -> state.textAnswer.trim()
+            }
+
+            fun submit() {
+                if (state.submitted) return
+                if (type.hasOptions && state.selectedLabels.isEmpty()) {
+                    notify("先选一个答案")
+                    return
+                }
+                if (!type.hasOptions && type.autoGraded && state.textAnswer.isBlank()) {
+                    notify("先填答案")
+                    return
+                }
+                if (!type.autoGraded) {
+                    // 主观题：不判分，直接展开参考答案，等用户自评
+                    updateState { it.copy(submitted = true, lastCorrect = null) }
+                    return
+                }
+                val userAnswer = currentUserAnswer()
+                val ok = Grader.isCorrect(type, question.answer, userAnswer)
+                updateState { it.copy(submitted = true, lastCorrect = ok) }
+                if (ok) correctCount += 1 else wrongCount += 1
+                val elapsed = System.currentTimeMillis() - questionStartedAt
+                scope.launch {
+                    repo.recordAttempt(
+                        questionId = question.id,
+                        isCorrect = ok,
+                        userAnswer = userAnswer,
+                        durationMs = elapsed,
+                    )
+                }
+            }
+
+            fun rate(rating: SelfRating) {
+                when (rating) {
+                    SelfRating.Know -> knowCount += 1
+                    SelfRating.Fuzzy -> fuzzyCount += 1
+                    SelfRating.Unknown -> unknownCount += 1
+                }
+                scope.launch {
+                    repo.recordAttempt(
+                        questionId = question.id,
+                        isCorrect = rating == SelfRating.Know,
+                        userAnswer = state.textAnswer.trim(),
+                        selfRating = rating.name,
+                        durationMs = System.currentTimeMillis() - questionStartedAt,
+                    )
+                }
+                if (page >= items.lastIndex) {
+                    finished = true
+                } else {
+                    scope.launch { pagerState.animateScrollToPage(page + 1) }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(EzDimens.screenPadding),
+                verticalArrangement = Arrangement.spacedBy(EzDimens.m),
+            ) {
+                AppCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SemanticChip(type.label)
+                        if (question.numberInt > 0) {
+                            Text(
+                                text = "  #${question.numberInt}",
+                                style = EzTheme.text.hint,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { updateState { s -> s.copy(flagged = !s.flagged) } }) {
+                            Text(
+                                text = if (state.flagged) "⚑ 存疑" else "⚐ 存疑",
+                                color = if (state.flagged) {
+                                    EzTheme.color.warning
                                 } else {
-                                    s.selectedLabels + label
-                                }
-                            } else {
-                                setOf(label)
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                val next = question.id !in favoriteIds
+                                favoriteIds = if (next) favoriteIds + question.id else favoriteIds - question.id
+                                scope.launch { repo.setFavorite(question.id, next) }
                             },
+                        ) {
+                            Text(
+                                text = if (question.id in favoriteIds) "★ 收藏" else "☆ 收藏",
+                                color = if (question.id in favoriteIds) {
+                                    EzTheme.color.warning
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+                        TextButton(onClick = { noteTargetId = question.id }) { Text("笔记") }
+                    }
+                    Text(text = question.stem, style = EzTheme.text.question)
+                }
+
+                // 作答前也能看到自己刚记的笔记（需在设置里打开「做题时展示笔记」，默认隐藏）
+                if (showNotes && !state.submitted && notes[question.id].orEmpty().isNotBlank()) {
+                    AppCard {
+                        Text(text = "我的笔记", style = MaterialTheme.typography.titleMedium)
+                        Text(text = notes[question.id].orEmpty(), style = EzTheme.text.analysis)
+                    }
+                }
+
+                AnswerArea(
+                    type = type,
+                    bundle = bundle,
+                    submitted = state.submitted,
+                    selectedLabels = state.selectedLabels,
+                    onToggleOption = { label ->
+                        if (!state.submitted) {
+                            updateState { s ->
+                                s.copy(
+                                    selectedLabels = if (type == QuestionType.Multiple) {
+                                        if (label in s.selectedLabels) {
+                                            s.selectedLabels - label
+                                        } else {
+                                            s.selectedLabels + label
+                                        }
+                                    } else {
+                                        setOf(label)
+                                    },
+                                )
+                            }
+                        }
+                    },
+                    textAnswer = state.textAnswer,
+                    onTextChange = { text -> if (!state.submitted) updateState { it.copy(textAnswer = text) } },
+                )
+
+                if (!state.submitted) {
+                    PrimaryButton(
+                        text = if (type.autoGraded) "提交" else "看参考答案",
+                        onClick = { submit() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    FeedbackArea(
+                        type = type,
+                        bundle = bundle,
+                        lastCorrect = state.lastCorrect,
+                        userAnswer = currentUserAnswer(),
+                        noteText = if (showNotes) notes[question.id].orEmpty() else "",
+                    )
+
+                    if (!type.autoGraded) {
+                        SelfRatingRow(onRate = { rating -> rate(rating) })
+                    }
+
+                    if (page == items.lastIndex) {
+                        PrimaryButton(
+                            text = "查看结果",
+                            onClick = { finished = true },
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }
-            },
-            textAnswer = state.textAnswer,
-            onTextChange = { text -> if (!state.submitted) updateState { it.copy(textAnswer = text) } },
-        )
-
-        if (!state.submitted) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(EzDimens.s),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedButton(
-                    onClick = { goPrev() },
-                    enabled = index > 0,
-                    modifier = Modifier.height(EzDimens.buttonHeight),
-                ) { Text("上一题") }
-                PrimaryButton(
-                    text = if (type.autoGraded) "提交" else "看参考答案",
-                    onClick = { submit() },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        } else {
-            FeedbackArea(
-                type = type,
-                bundle = bundle,
-                lastCorrect = state.lastCorrect,
-                userAnswer = currentUserAnswer(),
-                noteText = notes[question.id].orEmpty(),
-            )
-
-            if (type.autoGraded) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(EzDimens.s),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedButton(
-                        onClick = { goPrev() },
-                        enabled = index > 0,
-                        modifier = Modifier.height(EzDimens.buttonHeight),
-                    ) { Text("上一题") }
-                    PrimaryButton(
-                        text = if (index >= items.lastIndex) "看结果" else "下一题",
-                        onClick = { goNext() },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            } else {
-                SelfRatingRow(onRate = { rating -> rate(rating) })
-                OutlinedButton(
-                    onClick = { goPrev() },
-                    enabled = index > 0,
-                    modifier = Modifier.height(EzDimens.buttonHeight),
-                ) { Text("上一题") }
             }
         }
     }
@@ -491,8 +495,8 @@ private fun PracticeRunner(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
-                                        index = itemIndex
                                         showOverview = false
+                                        scope.launch { pagerState.animateScrollToPage(itemIndex) }
                                     }
                                     .padding(vertical = EzDimens.s),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -514,10 +518,22 @@ private fun PracticeRunner(
                             }
                         }
                     }
-                    TextButton(
-                        onClick = { showOverview = false },
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("关闭") }
+                        horizontalArrangement = Arrangement.spacedBy(EzDimens.s),
+                    ) {
+                        TextButton(
+                            onClick = { showOverview = false },
+                            modifier = Modifier.weight(1f),
+                        ) { Text("关闭") }
+                        TextButton(
+                            onClick = {
+                                showOverview = false
+                                finished = true
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) { Text("查看结果") }
+                    }
                 }
             }
         }
@@ -538,7 +554,6 @@ private fun PracticeRunner(
         )
     }
 }
-
 @Composable
 private fun SelfRatingRow(onRate: (SelfRating) -> Unit) {
     AppCard {
@@ -756,6 +771,7 @@ private fun ResultView(
 private fun ReviewPager(
     items: List<QuestionBundle>,
     startIndex: Int = 0,
+    showNotes: Boolean = false,
     onExit: () -> Unit,
     repo: EzRepository,
     notify: (String) -> Unit,
@@ -794,7 +810,7 @@ private fun ReviewPager(
             ReviewPage(
                 bundle = bundle,
                 isFavorite = bundle.question.id in favoriteIds,
-                noteText = notes[bundle.question.id].orEmpty(),
+                noteText = if (showNotes) notes[bundle.question.id].orEmpty() else "",
                 onToggleFavorite = {
                     val next = bundle.question.id !in favoriteIds
                     favoriteIds = if (next) {
