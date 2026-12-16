@@ -199,6 +199,33 @@ class EzRepository(context: Context) {
     fun observeChapterPractice(chapterId: Long): Flow<List<ChapterPracticeRow>> =
         attemptDao.observeChapterPractice(chapterId)
 
+    /** 重做本章节所有题：清空本章节作答记录。 */
+    suspend fun clearChapterAttempts(chapterId: Long) = attemptDao.deleteByChapter(chapterId)
+
+    /** 仅重做错题：清空最近一次答错的题的作答记录。 */
+    suspend fun clearChapterWrongAttempts(chapterId: Long) = attemptDao.deleteWrongByChapter(chapterId)
+
+    /**
+     * 每道题最近一次作答记录（questionId -> attempt）。
+     * 题号多时分批查，避免 SQLite 变量数上限。
+     */
+    suspend fun getLatestAttempts(questionIds: List<Long>): Map<Long, AttemptEntity> {
+        if (questionIds.isEmpty()) return emptyMap()
+        val latest = mutableMapOf<Long, AttemptEntity>()
+        questionIds.distinct().chunked(400).forEach { chunk ->
+            attemptDao.getAttemptsForQuestions(chunk).forEach { attempt ->
+                val old = latest[attempt.questionId]
+                if (old == null ||
+                    attempt.answeredAt > old.answeredAt ||
+                    (attempt.answeredAt == old.answeredAt && attempt.id > old.id)
+                ) {
+                    latest[attempt.questionId] = attempt
+                }
+            }
+        }
+        return latest
+    }
+
     fun observeFavoriteRows(): Flow<List<FavoriteQuestionRow>> = questionDao.observeFavoriteRows()
 
     fun observeChapterStats(): Flow<List<ChapterStat>> = attemptDao.observeChapterStats()

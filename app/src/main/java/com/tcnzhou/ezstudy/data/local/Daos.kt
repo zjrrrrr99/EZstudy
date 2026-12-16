@@ -421,6 +421,30 @@ interface AttemptDao {
     )
     suspend fun getChapterPractice(chapterId: Long): List<ChapterPracticeRow>
 
+    /** 重做本章节所有试题：清空本章节所有题的作答记录。 */
+    @Query("DELETE FROM attempts WHERE questionId IN (SELECT id FROM questions WHERE chapterId = :chapterId)")
+    suspend fun deleteByChapter(chapterId: Long)
+
+    /** 仅重做错题：清空「最近一次答错」的题的作答记录（清空后变回未做）。 */
+    @Query(
+        """
+        DELETE FROM attempts WHERE questionId IN (
+            SELECT q.id FROM questions q
+            WHERE q.chapterId = :chapterId
+              AND (
+                  SELECT a.isCorrect FROM attempts a
+                  WHERE a.questionId = q.id
+                  ORDER BY a.answeredAt DESC, a.id DESC LIMIT 1
+              ) = 0
+        )
+        """
+    )
+    suspend fun deleteWrongByChapter(chapterId: Long)
+
+    /** 取一批题的作答记录（升序），供重新进入时还原上次作答结果用。 */
+    @Query("SELECT * FROM attempts WHERE questionId IN (:questionIds) ORDER BY answeredAt ASC, id ASC")
+    suspend fun getAttemptsForQuestions(questionIds: List<Long>): List<AttemptEntity>
+
     /**
      * 错题本：曾经答错、且"最后一次答错之后连续答对的次数 < 3"。
      * 连续答对 3 次即自动移出，符合 docs/02 §7 的规则。

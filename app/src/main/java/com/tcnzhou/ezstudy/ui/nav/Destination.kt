@@ -39,7 +39,7 @@ sealed interface Destination {
     data object ProfileEdit : Destination
     data object QuizPack : Destination
     data object Favorites : Destination
-    data class QuizRun(val launch: QuizLaunch) : Destination
+    data class QuizRun(val launch: QuizLaunch, val runId: Long = 0L) : Destination
     data object WrongBook : Destination
     data object Stats : Destination
     data object Import : Destination
@@ -64,7 +64,7 @@ fun Destination.toRoute(): String = when (this) {
     is Destination.QuestionEdit -> "edit:$chapterId:$subjectId:${questionId ?: -1L}"
     is Destination.ChapterPractice -> "chapter:$chapterId:$subjectId"
     Destination.Favorites -> "favorites"
-    is Destination.QuizRun -> launch.toRoute()
+    is Destination.QuizRun -> "quizrun:$runId:${launch.toRoute()}"
     Destination.WrongBook -> "wrongbook"
     Destination.Stats -> "stats"
     Destination.Import -> "import"
@@ -92,6 +92,12 @@ fun destinationFromRoute(route: String): Destination {
 
         "chapter" -> Destination.ChapterPractice(chapterId = at(1), subjectId = at(2))
         "favorites" -> Destination.Favorites
+        "quizrun" -> Destination.QuizRun(
+            launch = QuizLaunch.fromParts(parts.drop(2)),
+            runId = parts.getOrNull(1)?.toLongOrNull() ?: 0L,
+        )
+
+        // 旧版本的存档（没有 runId），仍能恢复
         "quiz" -> Destination.QuizRun(QuizLaunch.fromParts(parts))
         "wrongbook" -> Destination.WrongBook
         "stats" -> Destination.Stats
@@ -148,7 +154,14 @@ class NavState(
     }
 
     fun push(destination: Destination) {
-        if (stack.last() != destination) stack.add(destination)
+        // 每次进刷题页都换一个新的 runId：route 里带 runId，保存的界面状态 key 也就不同，
+        // 不会把上次刷到第几题、哪些已作答的状态恢复出来（退出重进应该重新开始）。
+        val next = if (destination is Destination.QuizRun && destination.runId == 0L) {
+            destination.copy(runId = System.nanoTime())
+        } else {
+            destination
+        }
+        if (stack.last() != next) stack.add(next)
     }
 
     fun pop() {

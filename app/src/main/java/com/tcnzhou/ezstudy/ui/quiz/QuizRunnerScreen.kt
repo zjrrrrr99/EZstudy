@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.tcnzhou.ezstudy.data.EzRepository
 import com.tcnzhou.ezstudy.data.QuestionBundle
+import com.tcnzhou.ezstudy.data.local.AttemptEntity
 import com.tcnzhou.ezstudy.data.model.QuestionType
 import com.tcnzhou.ezstudy.data.prefs.SettingsStore
 import com.tcnzhou.ezstudy.ui.common.AppCard
@@ -75,6 +76,10 @@ private data class ItemState(
     val submitted: Boolean = false,
     val lastCorrect: Boolean? = null,
     val flagged: Boolean = false,
+    /** 主观题自评（Know / Fuzzy / Unknown），也用于还原历史自评 */
+    val selfRating: String? = null,
+    /** 是否来自历史作答记录：历史结果只能看，不能重做 */
+    val fromHistory: Boolean = false,
 )
 
 private fun encodeState(state: ItemState): String = listOf(
@@ -83,6 +88,8 @@ private fun encodeState(state: ItemState): String = listOf(
     state.lastCorrect?.let { if (it) "1" else "0" } ?: "-1",
     if (state.flagged) "1" else "0",
     state.textAnswer.replace("\u0001", " "),
+    state.selfRating ?: "",
+    if (state.fromHistory) "1" else "0",
 ).joinToString("\u0001")
 
 private fun decodeState(raw: String): ItemState {
@@ -97,6 +104,8 @@ private fun decodeState(raw: String): ItemState {
         },
         flagged = parts.getOrNull(3) == "1",
         textAnswer = parts.getOrNull(4).orEmpty(),
+        selfRating = parts.getOrNull(5)?.takeIf { it.isNotBlank() },
+        fromHistory = parts.getOrNull(6) == "1",
     )
 }
 
@@ -113,6 +122,25 @@ private fun statusOf(state: ItemState): Pair<String, ChipTone> = when {
     else -> "已看答案" to ChipTone.Neutral
 }
 
+/** 从历史作答记录生成初始状态：上次做过的题直接展示上次结果，且不能重做。 */
+private fun initialItemState(bundle: QuestionBundle, attempt: AttemptEntity?): ItemState {
+    if (attempt == null) return ItemState()
+    val type = QuestionType.fromName(bundle.question.type)
+    val userAnswer = attempt.userAnswer.trim()
+    return ItemState(
+        selectedLabels = if (type.hasOptions) {
+            userAnswer.map { it.toString() }.toSet()
+        } else {
+            emptySet()
+        },
+        textAnswer = if (type.hasOptions) "" else attempt.userAnswer,
+        submitted = true,
+        lastCorrect = if (type.autoGraded) attempt.isCorrect else null,
+        selfRating = attempt.selfRating,
+        fromHistory = true,
+    )
+}
+
 @Composable
 fun QuizRunnerScreen(
     repo: EzRepository,
@@ -123,6 +151,7 @@ fun QuizRunnerScreen(
     var loading by remember { mutableStateOf(true) }
     var items by remember { mutableStateOf<List<QuestionBundle>>(emptyList()) }
     var startIndex by remember { mutableIntStateOf(0) }
+    var initialStates by remember { mutableStateOf<List<ItemState>?>(null) }
 
     val context = LocalContext.current
     val settings = remember { SettingsStore(context) }
@@ -151,6 +180,13 @@ fun QuizRunnerScreen(
             loaded.indexOfFirst { it.question.id == launch.startQuestionId }.coerceAtLeast(0)
         } else {
             0
+        }
+        // 从章节「做题界面」进入刷题时：做过的题直接显示上次作答结果（只读，不能重做）
+        initialStates = if (launch.mode == QuizMode.Practice && launch.source == QuizSource.Chapter) {
+            val latest = repo.getLatestAttempts(loaded.map { it.question.id })
+            loaded.map { bundle -> initialItemState(bundle, latest[bundle.question.id]) }
+        } else {
+            null
         }
         loading = false
     }
@@ -193,6 +229,7 @@ fun QuizRunnerScreen(
             items = items,
             startIndex = startIndex,
             showNotes = showNotes,
+            initialStates = initialStates,
             onExit = onExit,
             notify = notify,
         )
@@ -207,6 +244,7 @@ private fun PracticeRunner(
     items: List<QuestionBundle>,
     startIndex: Int = 0,
     showNotes: Boolean = false,
+    initialStates: List<ItemState>? = null,
     onExit: () -> Unit,
     notify: (String) -> Unit,
 ) {
@@ -217,13 +255,23 @@ private fun PracticeRunner(
     )
 
     var states by rememberSaveable(stateSaver = itemStatesSaver) {
-        mutableStateOf(List(items.size) { ItemState() })
+        mutableStateOf(initialStates ?: List(items.size) { ItemState() })
     }
-    var correctCount by rememberSaveable { mutableIntStateOf(0) }
-    var wrongCount by rememberSaveable { mutableIntStateOf(0) }
-    var knowCount by rememberSaveable { mutableIntStateOf(0) }
-    var fuzzyCount by rememberSaveable { mutableIntStateOf(0) }
-    var unknownCount by rememberSaveable { mutableIntStateOf(0) }
+    var correctCount by rememberSaveable {
+        mutableIntStateOf(initialStates?.count { it.lastCorrect == true } ?: 0)
+    }
+    var wrongCount by rememberSaveable {
+        mutableIntStateOf(initialStates?.count { it.lastCorrect == false } ?: 0)
+    }
+    var knowCount by rememberSaveable {
+        mutableIntStateOf(initialStates?.count { it.selfRating == SelfRating.Know.name } ?: 0)
+    }
+    var fuzzyCount by rememberSaveable {
+        mutableIntStateOf(initialStates?.count { it.selfRating == SelfRating.Fuzzy.name } ?: 0)
+    }
+    var unknownCount by rememberSaveable {
+        mutableIntStateOf(initialStates?.count { it.selfRating == SelfRating.Unknown.name } ?: 0)
+    }
     var finished by rememberSaveable { mutableStateOf(false) }
     var showOverview by remember { mutableStateOf(false) }
     var questionStartedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -341,6 +389,7 @@ private fun PracticeRunner(
             }
 
             fun rate(rating: SelfRating) {
+                updateState { it.copy(selfRating = rating.name) }
                 when (rating) {
                     SelfRating.Know -> knowCount += 1
                     SelfRating.Fuzzy -> fuzzyCount += 1
@@ -452,9 +501,13 @@ private fun PracticeRunner(
                         lastCorrect = state.lastCorrect,
                         userAnswer = currentUserAnswer(),
                         noteText = if (showNotes) notes[question.id].orEmpty() else "",
+                        selfRatingLabel = state.selfRating?.let { name ->
+                            SelfRating.entries.firstOrNull { it.name == name }?.label
+                        },
+                        fromHistory = state.fromHistory,
                     )
 
-                    if (!type.autoGraded) {
+                    if (!type.autoGraded && !state.fromHistory && state.selfRating == null) {
                         SelfRatingRow(onRate = { rating -> rate(rating) })
                     }
                 }
@@ -694,6 +747,8 @@ private fun FeedbackArea(
     lastCorrect: Boolean?,
     userAnswer: String,
     noteText: String,
+    selfRatingLabel: String? = null,
+    fromHistory: Boolean = false,
 ) {
     val question = bundle.question
     AppCard(
@@ -705,9 +760,9 @@ private fun FeedbackArea(
     ) {
         Text(
             text = when {
-                lastCorrect == true -> "回答正确"
-                lastCorrect == false -> "回答错误"
-                else -> "参考答案"
+                lastCorrect == true -> if (fromHistory) "上次回答正确" else "回答正确"
+                lastCorrect == false -> if (fromHistory) "上次回答错误" else "回答错误"
+                else -> if (fromHistory) "上次参考答案" else "参考答案"
             },
             style = MaterialTheme.typography.titleMedium,
             color = when {
@@ -723,6 +778,9 @@ private fun FeedbackArea(
             )
         } else {
             Text(text = question.answer, style = EzTheme.text.analysis)
+        }
+        if (selfRatingLabel != null) {
+            Text(text = "自评：$selfRatingLabel", style = EzTheme.text.analysis)
         }
     }
 
