@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.tcnzhou.ezstudy.data.EzRepository
+import com.tcnzhou.ezstudy.BuildConfig
 import com.tcnzhou.ezstudy.data.prefs.SettingsStore
 import com.tcnzhou.ezstudy.ui.common.AppCard
 import com.tcnzhou.ezstudy.ui.common.ConfirmDialog
@@ -186,7 +187,7 @@ fun SettingsScreen(
             SettingRow(
                 title = "关于 EZstudy",
                 subtitle = if (aboutTapCount == 0) {
-                    "版本 1.0.0 · 刷题 + 作业"
+                    "版本 ${BuildConfig.VERSION_NAME} · 刷题 + 作业"
                 } else {
                     "再点 ${5 - aboutTapCount} 次查看组件样例"
                 },
