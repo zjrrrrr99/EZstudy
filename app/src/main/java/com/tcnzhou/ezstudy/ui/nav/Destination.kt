@@ -35,6 +35,9 @@ sealed interface Destination {
 
     /** 章节做题界面：筛选 + 题号网格。 */
     data class ChapterPractice(val chapterId: Long, val subjectId: Long) : Destination
+    data object Settings : Destination
+    data object ProfileEdit : Destination
+    data object QuizPack : Destination
     data object Favorites : Destination
     data class QuizRun(val launch: QuizLaunch) : Destination
     data object WrongBook : Destination
@@ -68,6 +71,9 @@ fun Destination.toRoute(): String = when (this) {
     Destination.History -> "history"
     Destination.DraftBox -> "drafts"
     Destination.Backup -> "backup"
+    Destination.Settings -> "settings"
+    Destination.ProfileEdit -> "profileedit"
+    Destination.QuizPack -> "quizpack"
 }
 
 fun destinationFromRoute(route: String): Destination {
@@ -93,6 +99,9 @@ fun destinationFromRoute(route: String): Destination {
         "history" -> Destination.History
         "drafts" -> Destination.DraftBox
         "backup" -> Destination.Backup
+        "settings" -> Destination.Settings
+        "profileedit" -> Destination.ProfileEdit
+        "quizpack" -> Destination.QuizPack
         else -> Destination.Tabs
     }
 }
@@ -127,7 +136,10 @@ class NavState(
             Destination.Import -> "批量导入"
             Destination.History -> "做题历史"
             Destination.DraftBox -> "草稿箱"
-            Destination.Backup -> "备份与题库包"
+            Destination.Backup -> "备份与恢复"
+            Destination.Settings -> "设置"
+            Destination.ProfileEdit -> "个人资料"
+            Destination.QuizPack -> "题库包"
         }
 
     fun selectTab(next: MainTab) {

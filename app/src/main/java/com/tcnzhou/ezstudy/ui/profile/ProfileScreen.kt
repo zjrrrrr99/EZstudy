@@ -1,54 +1,64 @@
-﻿package com.tcnzhou.ezstudy.ui.profile
+package com.tcnzhou.ezstudy.ui.profile
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import com.tcnzhou.ezstudy.data.EzRepository
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import com.tcnzhou.ezstudy.data.prefs.SettingsStore
 import com.tcnzhou.ezstudy.ui.common.AppCard
-import com.tcnzhou.ezstudy.ui.common.ConfirmDialog
-import com.tcnzhou.ezstudy.ui.common.SectionTitle
+import com.tcnzhou.ezstudy.ui.common.AvatarImage
 import com.tcnzhou.ezstudy.ui.theme.EzDimens
 import com.tcnzhou.ezstudy.ui.theme.EzTheme
-import kotlinx.coroutines.launch
+import com.tcnzhou.ezstudy.util.AvatarStore
 
+/**
+ * 我的：头像 + 昵称、常用功能宫格、其他功能（设置）。
+ * 设置项（AI、备份、题库包、测试工具、关于、显示模式）都在「设置」页里。
+ */
 @Composable
 fun ProfileScreen(
-    repo: EzRepository,
-    onOpenAiSettings: () -> Unit,
-    onOpenGallery: () -> Unit,
-    onOpenBackup: () -> Unit,
     onOpenWrongBook: () -> Unit,
+    onOpenFavorites: () -> Unit,
+    onOpenHistory: () -> Unit,
     onOpenStats: () -> Unit,
     onOpenImport: () -> Unit,
-    notify: (String) -> Unit,
+    onOpenDrafts: () -> Unit,
+    onOpenAllQuestions: () -> Unit,
+    onOpenBackup: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-
-    // 隐藏入口：连点"关于"5 次进入组件样例页
-    var aboutTapCount by rememberSaveable { mutableIntStateOf(0) }
-    var busy by rememberSaveable { mutableStateOf(false) }
-    var showClearConfirm by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val settings = remember { SettingsStore(context) }
+    val avatar = remember { AvatarStore.load(context) }
+    val nickname = settings.nickname
 
     Column(
         modifier = Modifier
@@ -57,162 +67,85 @@ fun ProfileScreen(
             .padding(EzDimens.screenPadding),
         verticalArrangement = Arrangement.spacedBy(EzDimens.m),
     ) {
-        Text(
-            text = "题库、错题本、备份和 AI 接入都在这里。",
-            style = EzTheme.text.analysis,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        AppCard(contentPadding = 0.dp, spacing = 0.dp) {
-            SettingRow(
-                title = "AI 接入设置",
-                subtitle = "全自动导入用的地址 / Key / 模型名",
-                onClick = onOpenAiSettings,
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            SettingRow(
-                title = "批量导入",
-                subtitle = "从 Word、图片或 AI 批量导题",
-                onClick = onOpenImport,
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            SettingRow(
-                title = "错题本",
-                subtitle = "做错的题自动收集，连续答对 3 次移出",
-                onClick = onOpenWrongBook,
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            SettingRow(
-                title = "刷题统计",
-                subtitle = "各章节正确率、最近做题趋势",
-                onClick = onOpenStats,
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            SettingRow(
-                title = "备份与题库包",
-                subtitle = "导出题库包给朋友、完整备份换手机",
-                onClick = onOpenBackup,
-            )
-        }
-
         AppCard {
-            SectionTitle("测试工具（验收用）")
-            Text(
-                text = "「演示数据」会建 1 个学科 + 1 个章节 + 6 道题，六种题型各一道，带解析、笔记和标签，用来快速看效果。" +
-                    "「压测数据」用来验证 1000 题量级下列表是否流畅。验收完都可以整科删掉。",
-                style = EzTheme.text.hint,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(EzDimens.s)) {
-                TextButton(
-                    enabled = !busy,
-                    onClick = {
-                        busy = true
-                        scope.launch {
-                            repo.seedDemoData()
-                            busy = false
-                            notify("已生成演示数据：1 学科 2 章节 6 题")
-                        }
-                    },
-                ) { Text("生成演示数据") }
-                TextButton(
-                    enabled = !busy,
-                    onClick = {
-                        busy = true
-                        scope.launch {
-                            repo.seedFakeData(totalQuestions = 1000, perChapter = 100)
-                            busy = false
-                            notify("已生成 1000 道压测题（10 个章节）")
-                        }
-                    },
-                ) { Text(if (busy) "生成中…" else "生成 1000 道压测题") }
-            }
-            TextButton(
-                enabled = !busy,
-                onClick = { showClearConfirm = true },
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(EzDimens.m),
             ) {
-                Text("清空全部数据", color = MaterialTheme.colorScheme.error)
+                AvatarImage(bitmap = avatar, size = EzDimens.avatar)
+                Text(
+                    text = nickname,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-        }
-
-        AppCard(contentPadding = 0.dp, spacing = 0.dp) {
-            SettingRow(
-                title = "关于 EZstudy",
-                subtitle = if (aboutTapCount == 0) {
-                    "版本 1.0.0 · 刷题 + 作业"
-                } else {
-                    "再点 ${5 - aboutTapCount} 次查看组件样例"
-                },
-                onClick = {
-                    aboutTapCount += 1
-                    if (aboutTapCount >= 5) {
-                        aboutTapCount = 0
-                        onOpenGallery()
-                    }
-                },
-            )
         }
 
         Text(
-            text = "数据只存在这台手机上。换手机请用「完整备份」。",
-            style = EzTheme.text.hint,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = EzDimens.xs),
+            text = "常用功能",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
         )
-    }
+        AppCard(contentPadding = EzDimens.m) {
+            Row(horizontalArrangement = Arrangement.spacedBy(EzDimens.xs)) {
+                FeatureCell(Icons.Filled.Close, "错题本", onOpenWrongBook, Modifier.weight(1f))
+                FeatureCell(Icons.Filled.Star, "收藏夹", onOpenFavorites, Modifier.weight(1f))
+                FeatureCell(Icons.Filled.DateRange, "做题历史", onOpenHistory, Modifier.weight(1f))
+                FeatureCell(Icons.Filled.CheckCircle, "刷题统计", onOpenStats, Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(EzDimens.xs)) {
+                FeatureCell(Icons.Filled.Add, "批量导入", onOpenImport, Modifier.weight(1f))
+                FeatureCell(Icons.Filled.Edit, "草稿箱", onOpenDrafts, Modifier.weight(1f))
+                FeatureCell(Icons.AutoMirrored.Filled.List, "全部题目", onOpenAllQuestions, Modifier.weight(1f))
+                FeatureCell(Icons.Filled.Share, "备份与恢复", onOpenBackup, Modifier.weight(1f))
+            }
+        }
 
-    if (showClearConfirm) {
-        ConfirmDialog(
-            title = "清空全部数据？",
-            message = "所有学科、章节、题目、笔记、标签都会删除，无法恢复。这个操作只该在你验收完压测数据后用。",
-            confirmLabel = "确认清空",
-            onDismiss = { showClearConfirm = false },
-            onConfirm = {
-                showClearConfirm = false
-                busy = true
-                scope.launch {
-                    repo.clearAllData()
-                    busy = false
-                    notify("已清空全部数据")
-                }
-            },
+        Text(
+            text = "其他功能",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
         )
+        AppCard(contentPadding = EzDimens.m) {
+            Row(horizontalArrangement = Arrangement.spacedBy(EzDimens.xs)) {
+                FeatureCell(Icons.Filled.Settings, "设置", onOpenSettings, Modifier.weight(1f))
+                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.weight(1f))
+            }
+        }
     }
 }
 
 @Composable
-private fun SettingRow(
-    title: String,
-    subtitle: String,
+private fun FeatureCell(
+    icon: ImageVector,
+    label: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(EzDimens.smallRadius))
             .clickable(onClick = onClick)
-            .heightIn(min = EzDimens.rowMinHeight)
-            .padding(horizontal = EzDimens.l, vertical = EzDimens.m),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(vertical = EzDimens.s),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(EzDimens.xs),
     ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(EzDimens.xs),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = subtitle,
-                style = EzTheme.text.hint,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(EzDimens.icon),
+        )
         Text(
-            text = "›",
-            style = MaterialTheme.typography.titleLarge,
+            text = label,
+            style = EzTheme.text.hint,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

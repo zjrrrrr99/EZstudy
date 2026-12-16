@@ -35,11 +35,28 @@ class SettingsStore(context: Context) {
 
     fun hasAiKey(): Boolean = aiApiKey.isNotBlank()
 
+    /** 昵称；没设置过（或设成空白）就用默认昵称。 */
+    var nickname: String
+        get() = prefs.getString(KEY_NICKNAME, DEFAULT_NICKNAME).orEmpty().ifBlank { DEFAULT_NICKNAME }
+        set(value) = prefs.edit().putString(KEY_NICKNAME, value.trim()).apply()
+
+    /** 显示模式：system / light / dark。 */
+    var themeMode: String
+        get() = prefs.getString(KEY_THEME_MODE, THEME_SYSTEM) ?: THEME_SYSTEM
+        set(value) = prefs.edit().putString(KEY_THEME_MODE, value).apply()
+
     companion object {
         private const val PREF_NAME = "ezstudy_settings"
         private const val KEY_BASE_URL = "ai_base_url"
         private const val KEY_API_KEY = "ai_api_key"
         private const val KEY_MODEL = "ai_model"
+        private const val KEY_NICKNAME = "nickname"
+        private const val KEY_THEME_MODE = "theme_mode"
+
+        const val DEFAULT_NICKNAME = "EZstudy 用户"
+        const val THEME_SYSTEM = "system"
+        const val THEME_LIGHT = "light"
+        const val THEME_DARK = "dark"
 
         /**
          * OpenAI 兼容接口的示例地址与示例模型，**仅作占位**，请按你实际使用的服务商修改。

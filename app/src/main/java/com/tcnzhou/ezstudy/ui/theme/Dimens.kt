@@ -34,4 +34,8 @@ object EzDimens {
 
     /** 功能按钮图标尺寸 */
     val icon = 24.dp
+
+    /** 头像尺寸：列表头 / 资料编辑页 */
+    val avatar = 64.dp
+    val avatarLarge = 96.dp
 }

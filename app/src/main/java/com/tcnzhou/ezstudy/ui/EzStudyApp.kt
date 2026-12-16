@@ -30,7 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import com.tcnzhou.ezstudy.data.EzRepository
-import com.tcnzhou.ezstudy.ui.backup.BackupScreen
+import com.tcnzhou.ezstudy.ui.backup.BackupRestoreScreen
+import com.tcnzhou.ezstudy.ui.backup.QuizPackScreen
 import com.tcnzhou.ezstudy.ui.bank.BankScreen
 import com.tcnzhou.ezstudy.ui.bank.ChapterPracticeScreen
 import com.tcnzhou.ezstudy.ui.bank.FavoritesScreen
@@ -38,7 +39,6 @@ import com.tcnzhou.ezstudy.ui.draftbox.DraftBoxScreen
 import com.tcnzhou.ezstudy.ui.bank.QuestionEditScreen
 import com.tcnzhou.ezstudy.ui.bank.QuestionListScreen
 import com.tcnzhou.ezstudy.ui.bank.SubjectDetailScreen
-import com.tcnzhou.ezstudy.ui.backup.BackupScreen
 import com.tcnzhou.ezstudy.ui.gallery.ComponentGalleryScreen
 import com.tcnzhou.ezstudy.ui.history.HistoryScreen
 import com.tcnzhou.ezstudy.ui.homework.HomeworkScreen
@@ -50,6 +50,8 @@ import com.tcnzhou.ezstudy.ui.nav.toRoute
 import com.tcnzhou.ezstudy.ui.profile.ProfileScreen
 import com.tcnzhou.ezstudy.ui.quiz.QuizRunnerScreen
 import com.tcnzhou.ezstudy.ui.settings.AiSettingsScreen
+import com.tcnzhou.ezstudy.ui.settings.ProfileEditScreen
+import com.tcnzhou.ezstudy.ui.settings.SettingsScreen
 import com.tcnzhou.ezstudy.ui.stats.StatsScreen
 import com.tcnzhou.ezstudy.ui.theme.EZstudyTheme
 import com.tcnzhou.ezstudy.ui.wrongbook.WrongBookScreen
@@ -57,7 +59,10 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EzStudyApp() {
+fun EzStudyApp(
+    themeMode: String = "system",
+    onThemeModeChange: (String) -> Unit = {},
+) {
     val nav = rememberNavState()
     val context = LocalContext.current
     val repo = remember(context) { EzRepository(context) }
@@ -183,14 +188,17 @@ fun EzStudyApp() {
                     MainTab.Homework -> HomeworkScreen(repo = repo, notify = notify)
 
                     MainTab.Profile -> ProfileScreen(
-                        repo = repo,
-                        onOpenAiSettings = { nav.push(Destination.AiSettings) },
-                        onOpenGallery = { nav.push(Destination.ComponentGallery) },
-                        onOpenBackup = { nav.push(Destination.Backup) },
                         onOpenWrongBook = { nav.push(Destination.WrongBook) },
+                        onOpenFavorites = { nav.push(Destination.Favorites) },
+                        onOpenHistory = { nav.push(Destination.History) },
                         onOpenStats = { nav.push(Destination.Stats) },
                         onOpenImport = { nav.push(Destination.Import) },
-                        notify = notify,
+                        onOpenDrafts = { nav.push(Destination.DraftBox) },
+                        onOpenAllQuestions = {
+                            nav.push(Destination.QuestionList(chapterId = -1, subjectId = -1))
+                        },
+                        onOpenBackup = { nav.push(Destination.Backup) },
+                        onOpenSettings = { nav.push(Destination.Settings) },
                     )
                 }
 
@@ -309,7 +317,26 @@ fun EzStudyApp() {
 
                 Destination.Import -> ImportScreen(repo = repo, notify = notify)
 
-                Destination.Backup -> BackupScreen(repo = repo, notify = notify)
+                Destination.Backup -> BackupRestoreScreen(repo = repo, notify = notify)
+
+                Destination.Settings -> SettingsScreen(
+                    repo = repo,
+                    themeMode = themeMode,
+                    onThemeModeChange = onThemeModeChange,
+                    onOpenProfileEdit = { nav.push(Destination.ProfileEdit) },
+                    onOpenAiSettings = { nav.push(Destination.AiSettings) },
+                    onOpenQuizPack = { nav.push(Destination.QuizPack) },
+                    onOpenBackup = { nav.push(Destination.Backup) },
+                    onOpenGallery = { nav.push(Destination.ComponentGallery) },
+                    notify = notify,
+                )
+
+                Destination.ProfileEdit -> ProfileEditScreen(
+                    onDone = { nav.pop() },
+                    notify = notify,
+                )
+
+                Destination.QuizPack -> QuizPackScreen(repo = repo, notify = notify)
             }
             }
         }
