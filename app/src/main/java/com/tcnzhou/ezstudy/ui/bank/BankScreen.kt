@@ -1,7 +1,9 @@
 package com.tcnzhou.ezstudy.ui.bank
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,8 +27,14 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import com.tcnzhou.ezstudy.data.EzRepository
+import com.tcnzhou.ezstudy.data.local.ChapterWithCount
 import com.tcnzhou.ezstudy.data.local.TodayStatsRow
 import com.tcnzhou.ezstudy.ui.common.AppCard
 import com.tcnzhou.ezstudy.ui.common.EmptyState
@@ -56,18 +65,20 @@ import com.tcnzhou.ezstudy.util.TimeText
 import kotlinx.coroutines.launch
 
 /**
- * 题库首页（改版）：
- * 顶栏（在 EzStudyApp 里画）→ Banner 轮播 → 功能按钮排 → 今日统计 → 学科列表。
+ * 题库首页：
+ * 顶栏（在 EzStudyApp 里画）→ Banner 轮播 → 功能按钮排 → 今日统计 → 学科列表（可展开章节）。
  */
 @Composable
 fun BankScreen(
     repo: EzRepository,
-    onOpenSubject: (Long) -> Unit,
+    onOpenChapter: (chapterId: Long, subjectId: Long) -> Unit,
     onOpenAllQuestions: () -> Unit,
     onOpenImport: () -> Unit,
     onOpenDrafts: () -> Unit,
     onOpenWrongBook: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenFavorites: () -> Unit,
+    onManageSubject: (Long) -> Unit,
     notify: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -79,6 +90,16 @@ fun BankScreen(
     val progressFlow = remember { repo.observeSubjectProgress() }
     val progress by progressFlow.collectAsState(initial = emptyList())
     val progressMap = remember(progress) { progress.associate { it.subjectId to it.done } }
+
+    val allChaptersFlow = remember { repo.observeAllChaptersWithCounts() }
+    val allChapters by allChaptersFlow.collectAsState(initial = emptyList())
+    val chaptersBySubject = remember(allChapters) { allChapters.groupBy { it.chapter.subjectId } }
+    val chapterProgressFlow = remember { repo.observeChapterProgress() }
+    val chapterProgress by chapterProgressFlow.collectAsState(initial = emptyList())
+    val chapterDoneMap = remember(chapterProgress) {
+        chapterProgress.associate { it.chapterId to it.done }
+    }
+    var expandedSubjects by rememberSaveable { mutableStateOf(emptyList<Long>()) }
 
     var showAdd by rememberSaveable { mutableStateOf(false) }
 
@@ -100,7 +121,7 @@ fun BankScreen(
         item {
             FeatureButtonsRow(
                 draftCount = draftCount,
-                onImport = onOpenImport,
+                onFavorites = onOpenFavorites,
                 onDrafts = onOpenDrafts,
                 onAllQuestions = onOpenAllQuestions,
                 onWrongBook = onOpenWrongBook,
@@ -133,11 +154,23 @@ fun BankScreen(
             }
         } else {
             items(subjects, key = { it.subject.id }) { row ->
-                SubjectProgressCard(
+                val subjectId = row.subject.id
+                SubjectCard(
                     name = row.subject.name,
-                    done = progressMap[row.subject.id] ?: 0,
+                    done = progressMap[subjectId] ?: 0,
                     total = row.questionCount,
-                    onClick = { onOpenSubject(row.subject.id) },
+                    chapters = chaptersBySubject[subjectId].orEmpty(),
+                    chapterDone = chapterDoneMap,
+                    expanded = subjectId in expandedSubjects,
+                    onToggle = {
+                        expandedSubjects = if (subjectId in expandedSubjects) {
+                            expandedSubjects - subjectId
+                        } else {
+                            expandedSubjects + subjectId
+                        }
+                    },
+                    onManage = { onManageSubject(subjectId) },
+                    onOpenChapter = { chapterId -> onOpenChapter(chapterId, subjectId) },
                 )
             }
         }
@@ -162,7 +195,7 @@ fun BankScreen(
 @Composable
 private fun FeatureButtonsRow(
     draftCount: Int,
-    onImport: () -> Unit,
+    onFavorites: () -> Unit,
     onDrafts: () -> Unit,
     onAllQuestions: () -> Unit,
     onWrongBook: () -> Unit,
@@ -173,7 +206,7 @@ private fun FeatureButtonsRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            FeatureButton(Icons.Filled.Add, "批量导入", onClick = onImport)
+            FeatureButton(Icons.Filled.Star, "收藏夹", onClick = onFavorites)
             FeatureButton(Icons.Filled.Edit, "草稿箱", badge = draftCount, onClick = onDrafts)
             FeatureButton(Icons.AutoMirrored.Filled.List, "全部题目", onClick = onAllQuestions)
             FeatureButton(Icons.Filled.Close, "错题本", onClick = onWrongBook)
@@ -244,8 +277,103 @@ private fun SubjectSectionHeader(onAdd: () -> Unit) {
     }
 }
 
+/**
+ * 学科卡：点击展开/收起章节；长按弹菜单「管理章节」。
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SubjectProgressCard(
+private fun SubjectCard(
+    name: String,
+    done: Int,
+    total: Int,
+    chapters: List<ChapterWithCount>,
+    chapterDone: Map<Long, Int>,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onManage: () -> Unit,
+    onOpenChapter: (Long) -> Unit,
+) {
+    val fraction = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
+    var menuOpen by remember { mutableStateOf(false) }
+
+    AppCard {
+        Box {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        onClick = onToggle,
+                        onLongClick = { menuOpen = true },
+                    )
+                    .padding(vertical = EzDimens.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                    contentDescription = if (expanded) "收起章节" else "展开章节",
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(EzDimens.xs))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(EzDimens.xs),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = name,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "$done/$total",
+                            style = EzTheme.text.hint,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    ProgressBar(fraction = fraction)
+                }
+            }
+
+            DropdownMenu(
+                expanded = menuOpen,
+                onDismissRequest = { menuOpen = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text("管理章节") },
+                    onClick = {
+                        menuOpen = false
+                        onManage()
+                    },
+                )
+            }
+        }
+
+        if (expanded) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            if (chapters.isEmpty()) {
+                Text(
+                    text = "还没有章节。长按学科行，进「管理章节」添加。",
+                    style = EzTheme.text.hint,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                chapters.forEach { row ->
+                    ChapterRow(
+                        name = row.chapter.name,
+                        done = chapterDone[row.chapter.id] ?: 0,
+                        total = row.questionCount,
+                        onClick = { onOpenChapter(row.chapter.id) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChapterRow(
     name: String,
     done: Int,
     total: Int,
@@ -253,11 +381,19 @@ private fun SubjectProgressCard(
 ) {
     val fraction = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
 
-    AppCard(onClick = onClick) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = EzDimens.l)
+            .clip(RoundedCornerShape(EzDimens.smallRadius))
+            .clickable(onClick = onClick)
+            .padding(vertical = EzDimens.s),
+        verticalArrangement = Arrangement.spacedBy(EzDimens.xs),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = name,
-                style = MaterialTheme.typography.titleMedium,
+                style = EzTheme.text.analysis,
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -268,22 +404,27 @@ private fun SubjectProgressCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(EzDimens.xs)
-                .clip(RoundedCornerShape(EzDimens.xs))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-        ) {
-            if (fraction > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(EzDimens.xs))
-                        .background(MaterialTheme.colorScheme.primary),
-                )
-            }
+        ProgressBar(fraction = fraction)
+    }
+}
+
+@Composable
+private fun ProgressBar(fraction: Float) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(EzDimens.xs)
+            .clip(RoundedCornerShape(EzDimens.xs))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        if (fraction > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(EzDimens.xs))
+                    .background(MaterialTheme.colorScheme.primary),
+            )
         }
     }
 }

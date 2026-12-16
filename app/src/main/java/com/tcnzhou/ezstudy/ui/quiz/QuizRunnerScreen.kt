@@ -120,13 +120,31 @@ fun QuizRunnerScreen(
 ) {
     var loading by remember { mutableStateOf(true) }
     var items by remember { mutableStateOf<List<QuestionBundle>>(emptyList()) }
+    var startIndex by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(launch) {
         loading = true
-        items = when (launch.source) {
-            QuizSource.Chapter -> repo.startQuizByChapter(launch.chapterId, launch.count, launch.random)
+        val loaded = when (launch.source) {
+            QuizSource.Chapter ->
+                if (launch.filterType.isNotBlank() || launch.filterCategory.isNotBlank()) {
+                    repo.startQuizChapterFiltered(
+                        chapterId = launch.chapterId,
+                        filterType = launch.filterType,
+                        filterCategory = launch.filterCategory,
+                        limit = launch.count,
+                    )
+                } else {
+                    repo.startQuizByChapter(launch.chapterId, launch.count, launch.random)
+                }
+
             QuizSource.WrongBook -> repo.startQuizWrongBook(launch.count)
             QuizSource.Favorite -> repo.startQuizFavorites(launch.count)
+        }
+        items = loaded
+        startIndex = if (launch.startQuestionId > 0) {
+            loaded.indexOfFirst { it.question.id == launch.startQuestionId }.coerceAtLeast(0)
+        } else {
+            0
         }
         loading = false
     }
@@ -158,6 +176,7 @@ fun QuizRunnerScreen(
 
         launch.mode == QuizMode.Review -> ReviewPager(
             items = items,
+            startIndex = startIndex,
             onExit = onExit,
             repo = repo,
             notify = notify,
@@ -165,6 +184,7 @@ fun QuizRunnerScreen(
         else -> PracticeRunner(
             repo = repo,
             items = items,
+            startIndex = startIndex,
             onExit = onExit,
             notify = notify,
         )
@@ -177,12 +197,13 @@ fun QuizRunnerScreen(
 private fun PracticeRunner(
     repo: EzRepository,
     items: List<QuestionBundle>,
+    startIndex: Int = 0,
     onExit: () -> Unit,
     notify: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
 
-    var index by rememberSaveable { mutableIntStateOf(0) }
+    var index by rememberSaveable { mutableIntStateOf(startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))) }
     var states by rememberSaveable(stateSaver = itemStatesSaver) {
         mutableStateOf(List(items.size) { ItemState() })
     }
@@ -734,12 +755,16 @@ private fun ResultView(
 @Composable
 private fun ReviewPager(
     items: List<QuestionBundle>,
+    startIndex: Int = 0,
     onExit: () -> Unit,
     repo: EzRepository,
     notify: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(pageCount = { items.size })
+    val pagerState = rememberPagerState(
+        initialPage = startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0)),
+        pageCount = { items.size },
+    )
 
     var favoriteIds by remember {
         mutableStateOf(items.filter { it.question.favorite }.map { it.question.id }.toSet())

@@ -22,9 +22,16 @@ data class QuizLaunch(
     val chapterId: Long = -1,
     val count: Int = 20,
     val random: Boolean = true,
+    /** 做题界面筛选：题型名（如 "Single"），空 = 全部 */
+    val filterType: String = "",
+    /** 做题界面筛选：all / wrong / favorite / undone，空 = 全部 */
+    val filterCategory: String = "",
+    /** 从哪道题开始（-1 = 第一题） */
+    val startQuestionId: Long = -1,
 ) {
     fun toRoute(): String =
-        "quiz:${mode.name}:${source.name}:$chapterId:$count:${if (random) 1 else 0}"
+        "quiz:${mode.name}:${source.name}:$chapterId:$count:${if (random) 1 else 0}:" +
+            "${filterType.ifBlank { "-" }}:${filterCategory.ifBlank { "-" }}:$startQuestionId"
 
     companion object {
         fun fromParts(parts: List<String>): QuizLaunch {
@@ -36,6 +43,9 @@ data class QuizLaunch(
                 chapterId = parts.getOrNull(3)?.toLongOrNull() ?: -1,
                 count = parts.getOrNull(4)?.toIntOrNull() ?: 20,
                 random = (parts.getOrNull(5) ?: "1") == "1",
+                filterType = parts.getOrNull(6)?.takeIf { it != "-" } ?: "",
+                filterCategory = parts.getOrNull(7)?.takeIf { it != "-" } ?: "",
+                startQuestionId = parts.getOrNull(8)?.toLongOrNull() ?: -1,
             )
         }
     }

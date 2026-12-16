@@ -30,6 +30,26 @@ data class SubjectProgressRow(
     val done: Int,
 )
 
+/** 章节已作答题目数。 */
+data class ChapterProgressRow(
+    val chapterId: Long,
+    val done: Int,
+)
+
+/** 章节做题界面的一行：题目 + 最近一次作答结果。 */
+data class ChapterPracticeRow(
+    @Embedded val question: QuestionEntity,
+    /** 1 = 最近一次答对；0 = 最近一次答错；null = 还没做过 */
+    val lastCorrect: Int?,
+)
+
+/** 收藏列表的一行（带学科/章节名）。 */
+data class FavoriteQuestionRow(
+    @Embedded val question: QuestionEntity,
+    val chapterName: String,
+    val subjectName: String,
+)
+
 /** 章节 + 统计（题目数）。草稿不计入。 */
 data class ChapterWithCount(
     @Embedded val chapter: ChapterEntity,
@@ -87,6 +107,17 @@ interface ChapterDao {
         """
     )
     fun observeBySubjectWithCounts(subjectId: Long): Flow<List<ChapterWithCount>>
+
+    /** 全部章节 + 每章题数，一次查完供学科展开用。 */
+    @Query(
+        """
+        SELECT c.*,
+               (SELECT COUNT(*) FROM questions q WHERE q.chapterId = c.id AND q.status != 'draft') AS questionCount
+        FROM chapters c
+        ORDER BY c.subjectId ASC, c.sortIndex ASC, c.id ASC
+        """
+    )
+    fun observeAllWithCounts(): Flow<List<ChapterWithCount>>
 
     @Query("SELECT * FROM chapters WHERE subjectId = :subjectId ORDER BY sortIndex ASC, id ASC")
     suspend fun getBySubject(subjectId: Long): List<ChapterEntity>
@@ -191,6 +222,19 @@ interface QuestionDao {
 
     @Query("SELECT COUNT(*) FROM questions WHERE favorite = 1")
     fun observeFavoriteCount(): Flow<Int>
+
+    /** 收藏夹列表（跨学科），带学科/章节名。 */
+    @Query(
+        """
+        SELECT q.*, c.name AS chapterName, s.name AS subjectName
+        FROM questions q
+        INNER JOIN chapters c ON c.id = q.chapterId
+        INNER JOIN subjects s ON s.id = q.subjectId
+        WHERE q.favorite = 1 AND q.status != 'draft'
+        ORDER BY s.sortIndex ASC, c.sortIndex ASC, q.numberInt ASC, q.id ASC
+        """
+    )
+    fun observeFavoriteRows(): Flow<List<FavoriteQuestionRow>>
 
     @Query("SELECT * FROM questions WHERE id = :id")
     suspend fun getById(id: Long): QuestionEntity?
@@ -335,6 +379,47 @@ interface AttemptDao {
         """
     )
     fun observeSubjectProgress(): Flow<List<SubjectProgressRow>>
+
+    /** 每个章节「做过至少一次的不同题目数」。 */
+    @Query(
+        """
+        SELECT q.chapterId AS chapterId,
+               COUNT(DISTINCT a.questionId) AS done
+        FROM attempts a
+        INNER JOIN questions q ON q.id = a.questionId
+        WHERE q.status != 'draft'
+        GROUP BY q.chapterId
+        """
+    )
+    fun observeChapterProgress(): Flow<List<ChapterProgressRow>>
+
+    /** 章节内每道题 + 最近一次作答结果（1 对 / 0 错 / null 未做），按题号排序。 */
+    @Query(
+        """
+        SELECT q.*,
+               (SELECT a.isCorrect FROM attempts a
+                WHERE a.questionId = q.id
+                ORDER BY a.answeredAt DESC, a.id DESC LIMIT 1) AS lastCorrect
+        FROM questions q
+        WHERE q.chapterId = :chapterId AND q.status != 'draft'
+        ORDER BY q.numberInt ASC, q.id ASC
+        """
+    )
+    fun observeChapterPractice(chapterId: Long): Flow<List<ChapterPracticeRow>>
+
+    /** 同上，给"从某题开始刷"用的一次性查询。 */
+    @Query(
+        """
+        SELECT q.*,
+               (SELECT a.isCorrect FROM attempts a
+                WHERE a.questionId = q.id
+                ORDER BY a.answeredAt DESC, a.id DESC LIMIT 1) AS lastCorrect
+        FROM questions q
+        WHERE q.chapterId = :chapterId AND q.status != 'draft'
+        ORDER BY q.numberInt ASC, q.id ASC
+        """
+    )
+    suspend fun getChapterPractice(chapterId: Long): List<ChapterPracticeRow>
 
     /**
      * 错题本：曾经答错、且"最后一次答错之后连续答对的次数 < 3"。

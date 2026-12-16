@@ -20,6 +20,9 @@ import com.tcnzhou.ezstudy.data.local.QuestionTagEntity
 import com.tcnzhou.ezstudy.data.local.SubjectEntity
 import com.tcnzhou.ezstudy.data.local.SubjectWithCount
 import com.tcnzhou.ezstudy.data.local.SubjectProgressRow
+import com.tcnzhou.ezstudy.data.local.ChapterProgressRow
+import com.tcnzhou.ezstudy.data.local.ChapterPracticeRow
+import com.tcnzhou.ezstudy.data.local.FavoriteQuestionRow
 import com.tcnzhou.ezstudy.data.local.TodayStatsRow
 import com.tcnzhou.ezstudy.data.local.TagEntity
 import com.tcnzhou.ezstudy.data.model.QuestionType
@@ -188,6 +191,16 @@ class EzRepository(context: Context) {
 
     fun observeSubjectProgress(): Flow<List<SubjectProgressRow>> = attemptDao.observeSubjectProgress()
 
+    fun observeChapterProgress(): Flow<List<ChapterProgressRow>> = attemptDao.observeChapterProgress()
+
+    fun observeAllChaptersWithCounts(): Flow<List<ChapterWithCount>> =
+        chapterDao.observeAllWithCounts()
+
+    fun observeChapterPractice(chapterId: Long): Flow<List<ChapterPracticeRow>> =
+        attemptDao.observeChapterPractice(chapterId)
+
+    fun observeFavoriteRows(): Flow<List<FavoriteQuestionRow>> = questionDao.observeFavoriteRows()
+
     fun observeChapterStats(): Flow<List<ChapterStat>> = attemptDao.observeChapterStats()
 
     /** 做题历史（最近 300 条，按次）。 */
@@ -223,6 +236,30 @@ class EzRepository(context: Context) {
             questionDao.pickByChapter(chapterId, ordered = 1, limit = count)
         }
         return toBundles(picked)
+    }
+
+    /**
+     * 做题界面「从某题开始连续作答」：按做题界面同样的筛选条件取题，再按题号顺序返回。
+     * filterType 空 = 不限题型；filterCategory：all / wrong / favorite / undone。
+     */
+    suspend fun startQuizChapterFiltered(
+        chapterId: Long,
+        filterType: String,
+        filterCategory: String,
+        limit: Int,
+    ): List<QuestionBundle> {
+        val rows = attemptDao.getChapterPractice(chapterId)
+        val filtered = rows.filter { row ->
+            (filterType.isBlank() || row.question.type == filterType) &&
+                when (filterCategory) {
+                    "wrong" -> row.lastCorrect == 0
+                    "favorite" -> row.question.favorite
+                    "undone" -> row.lastCorrect == null
+                    else -> true
+                }
+        }
+        val picked = if (limit in 1 until filtered.size) filtered.take(limit) else filtered
+        return toBundles(picked.map { it.question })
     }
 
     /** 错题本出题：不传章节就跨全部章节。 */
@@ -609,6 +646,7 @@ class EzRepository(context: Context) {
             val chapterId = chapterDao.insert(
                 ChapterEntity(subjectId = subjectId, name = "第一章 世界的物质性"),
             )
+            var demoNumber = 0
 
             suspend fun insertQuestion(
                 type: QuestionType,
@@ -628,6 +666,7 @@ class EzRepository(context: Context) {
                         stem = stem,
                         answer = answer,
                         analysis = analysis,
+                        numberInt = ++demoNumber,
                     ),
                 )
                 if (type.hasOptions && optionContents.isNotEmpty()) {
@@ -753,6 +792,7 @@ class EzRepository(context: Context) {
                             stem = "压测题目 $number：以下关于唯物辩证法的说法，哪一项是正确的？",
                             answer = "B",
                             analysis = "自动生成的压测数据，用于验证列表滚动与查询性能。",
+                            numberInt = i + 1,
                         ),
                     )
                     optionDao.insertAll(

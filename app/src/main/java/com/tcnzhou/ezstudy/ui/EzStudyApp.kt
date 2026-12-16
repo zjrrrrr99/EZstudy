@@ -25,11 +25,15 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import com.tcnzhou.ezstudy.data.EzRepository
+import com.tcnzhou.ezstudy.ui.backup.BackupScreen
 import com.tcnzhou.ezstudy.ui.bank.BankScreen
+import com.tcnzhou.ezstudy.ui.bank.ChapterPracticeScreen
+import com.tcnzhou.ezstudy.ui.bank.FavoritesScreen
 import com.tcnzhou.ezstudy.ui.draftbox.DraftBoxScreen
 import com.tcnzhou.ezstudy.ui.bank.QuestionEditScreen
 import com.tcnzhou.ezstudy.ui.bank.QuestionListScreen
@@ -42,13 +46,9 @@ import com.tcnzhou.ezstudy.ui.importer.ImportScreen
 import com.tcnzhou.ezstudy.ui.nav.Destination
 import com.tcnzhou.ezstudy.ui.nav.MainTab
 import com.tcnzhou.ezstudy.ui.nav.rememberNavState
-import com.tcnzhou.ezstudy.ui.practice.PracticeHomeScreen
+import com.tcnzhou.ezstudy.ui.nav.toRoute
 import com.tcnzhou.ezstudy.ui.profile.ProfileScreen
-import com.tcnzhou.ezstudy.ui.quiz.QuizLaunch
-import com.tcnzhou.ezstudy.ui.quiz.QuizMode
 import com.tcnzhou.ezstudy.ui.quiz.QuizRunnerScreen
-import com.tcnzhou.ezstudy.ui.quiz.QuizSetupScreen
-import com.tcnzhou.ezstudy.ui.quiz.QuizSource
 import com.tcnzhou.ezstudy.ui.settings.AiSettingsScreen
 import com.tcnzhou.ezstudy.ui.stats.StatsScreen
 import com.tcnzhou.ezstudy.ui.theme.EZstudyTheme
@@ -63,6 +63,7 @@ fun EzStudyApp() {
     val repo = remember(context) { EzRepository(context) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val saveableStateHolder = rememberSaveableStateHolder()
 
     val notify: (String) -> Unit = { message ->
         scope.launch { snackbarHostState.showSnackbar(message) }
@@ -73,7 +74,9 @@ fun EzStudyApp() {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            if (nav.top == Destination.Tabs && nav.tab == MainTab.Bank) {
+            if (nav.top is Destination.ChapterPractice) {
+                // 做题界面自带顶栏（返回 / 章节名 / 刷新 / 题目管理）
+            } else if (nav.top == Destination.Tabs && nav.tab == MainTab.Bank) {
                 // 题库首页：左菜单（待定）/ 居中标题 / 右搜索（待定）
                 CenterAlignedTopAppBar(
                     title = { Text("题库") },
@@ -152,37 +155,28 @@ fun EzStudyApp() {
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
+            // 按目的地保存 rememberSaveable 状态：从刷题页返回做题界面时，
+            // 筛选条件/题号网格状态不丢；切换 Tab 也各存各的。
+            val stateKey = if (nav.top == Destination.Tabs) {
+                "tabs:${nav.tab.name}"
+            } else {
+                nav.top.toRoute()
+            }
+            saveableStateHolder.SaveableStateProvider(stateKey) {
             when (val current = nav.top) {
                 Destination.Tabs -> when (nav.tab) {
-                    MainTab.Practice -> PracticeHomeScreen(
-                        repo = repo,
-                        onStartQuiz = { nav.push(Destination.QuizSetup) },
-                        onStartFavoriteQuiz = {
-                            nav.push(
-                                Destination.QuizRun(
-                                    QuizLaunch(
-                                        mode = QuizMode.Practice,
-                                        source = QuizSource.Favorite,
-                                        count = 9999,
-                                        random = true,
-                                    ),
-                                ),
-                            )
-                        },
-                        onOpenWrongBook = { nav.push(Destination.WrongBook) },
-                        onOpenStats = { nav.push(Destination.Stats) },
-                        onOpenHistory = { nav.push(Destination.History) },
-                        onOpenBank = { nav.selectTab(MainTab.Bank) },
-                    )
-
                     MainTab.Bank -> BankScreen(
                         repo = repo,
-                        onOpenSubject = { subjectId -> nav.push(Destination.SubjectDetail(subjectId)) },
+                        onOpenChapter = { chapterId, subjectId ->
+                            nav.push(Destination.ChapterPractice(chapterId, subjectId))
+                        },
                         onOpenAllQuestions = { nav.push(Destination.QuestionList(chapterId = -1, subjectId = -1)) },
                         onOpenImport = { nav.push(Destination.Import) },
                         onOpenDrafts = { nav.push(Destination.DraftBox) },
                         onOpenWrongBook = { nav.push(Destination.WrongBook) },
                         onOpenHistory = { nav.push(Destination.History) },
+                        onOpenFavorites = { nav.push(Destination.Favorites) },
+                        onManageSubject = { subjectId -> nav.push(Destination.SubjectDetail(subjectId)) },
                         notify = notify,
                     )
 
@@ -195,6 +189,7 @@ fun EzStudyApp() {
                         onOpenBackup = { nav.push(Destination.Backup) },
                         onOpenWrongBook = { nav.push(Destination.WrongBook) },
                         onOpenStats = { nav.push(Destination.Stats) },
+                        onOpenImport = { nav.push(Destination.Import) },
                         notify = notify,
                     )
                 }
@@ -246,9 +241,21 @@ fun EzStudyApp() {
                     notify = notify,
                 )
 
-                Destination.QuizSetup -> QuizSetupScreen(
+                is Destination.ChapterPractice -> ChapterPracticeScreen(
                     repo = repo,
-                    onStart = { launch -> nav.push(Destination.QuizRun(launch)) },
+                    chapterId = current.chapterId,
+                    subjectId = current.subjectId,
+                    onBack = { nav.pop() },
+                    onOpenQuestionList = { chapterId, subjectId ->
+                        nav.push(Destination.QuestionList(chapterId = chapterId, subjectId = subjectId))
+                    },
+                    onStartQuiz = { launch -> nav.push(Destination.QuizRun(launch)) },
+                    notify = notify,
+                )
+
+                Destination.Favorites -> FavoritesScreen(
+                    repo = repo,
+                    onStartQuiz = { launch -> nav.push(Destination.QuizRun(launch)) },
                 )
 
                 is Destination.QuizRun -> QuizRunnerScreen(
@@ -303,6 +310,7 @@ fun EzStudyApp() {
                 Destination.Import -> ImportScreen(repo = repo, notify = notify)
 
                 Destination.Backup -> BackupScreen(repo = repo, notify = notify)
+            }
             }
         }
     }

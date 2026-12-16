@@ -4,7 +4,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -34,7 +33,9 @@ sealed interface Destination {
         val questionId: Long? = null,
     ) : Destination
 
-    data object QuizSetup : Destination
+    /** 章节做题界面：筛选 + 题号网格。 */
+    data class ChapterPractice(val chapterId: Long, val subjectId: Long) : Destination
+    data object Favorites : Destination
     data class QuizRun(val launch: QuizLaunch) : Destination
     data object WrongBook : Destination
     data object Stats : Destination
@@ -44,9 +45,8 @@ sealed interface Destination {
     data object Backup : Destination
 }
 
-/** 底部四个主 Tab。 */
+/** 底部三个主 Tab。 */
 enum class MainTab(val label: String, val icon: ImageVector) {
-    Practice("刷题", Icons.Filled.PlayArrow),
     Bank("题库", Icons.AutoMirrored.Filled.List),
     Homework("作业", Icons.Filled.Notifications),
     Profile("我的", Icons.Filled.Person),
@@ -59,7 +59,8 @@ fun Destination.toRoute(): String = when (this) {
     is Destination.SubjectDetail -> "subject:$subjectId"
     is Destination.QuestionList -> "list:$chapterId:$subjectId"
     is Destination.QuestionEdit -> "edit:$chapterId:$subjectId:${questionId ?: -1L}"
-    Destination.QuizSetup -> "quizsetup"
+    is Destination.ChapterPractice -> "chapter:$chapterId:$subjectId"
+    Destination.Favorites -> "favorites"
     is Destination.QuizRun -> launch.toRoute()
     Destination.WrongBook -> "wrongbook"
     Destination.Stats -> "stats"
@@ -83,7 +84,8 @@ fun destinationFromRoute(route: String): Destination {
             questionId = at(3).takeIf { it > 0 },
         )
 
-        "quizsetup" -> Destination.QuizSetup
+        "chapter" -> Destination.ChapterPractice(chapterId = at(1), subjectId = at(2))
+        "favorites" -> Destination.Favorites
         "quiz" -> Destination.QuizRun(QuizLaunch.fromParts(parts))
         "wrongbook" -> Destination.WrongBook
         "stats" -> Destination.Stats
@@ -97,7 +99,7 @@ fun destinationFromRoute(route: String): Destination {
 
 @Stable
 class NavState(
-    initialTab: MainTab = MainTab.Practice,
+    initialTab: MainTab = MainTab.Bank,
     initialStack: List<Destination> = listOf(Destination.Tabs),
 ) {
     var tab by mutableStateOf(initialTab)
@@ -117,7 +119,8 @@ class NavState(
             is Destination.SubjectDetail -> "学科"
             is Destination.QuestionList -> if (current.chapterId < 0) "全部题目" else "题目列表"
             is Destination.QuestionEdit -> if (current.questionId == null) "新增题目" else "编辑题目"
-            Destination.QuizSetup -> "选择范围"
+            is Destination.ChapterPractice -> "做题"
+            Destination.Favorites -> "收藏夹"
             is Destination.QuizRun -> if (current.launch.mode.name == "Review") "背题" else "刷题"
             Destination.WrongBook -> "错题本"
             Destination.Stats -> "刷题统计"
@@ -142,7 +145,7 @@ class NavState(
 }
 
 @Composable
-fun rememberNavState(initialTab: MainTab = MainTab.Practice): NavState {
+fun rememberNavState(initialTab: MainTab = MainTab.Bank): NavState {
     val saver = listSaver<NavState, String>(
         save = { nav -> listOf(nav.tab.name) + nav.destinations.map { it.toRoute() } },
         restore = { saved ->

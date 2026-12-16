@@ -40,6 +40,7 @@ fun ProfileScreen(
     onOpenBackup: () -> Unit,
     onOpenWrongBook: () -> Unit,
     onOpenStats: () -> Unit,
+    onOpenImport: () -> Unit,
     notify: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -67,6 +68,12 @@ fun ProfileScreen(
                 title = "AI 接入设置",
                 subtitle = "全自动导入用的地址 / Key / 模型名",
                 onClick = onOpenAiSettings,
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SettingRow(
+                title = "批量导入",
+                subtitle = "从 Word、图片或 AI 批量导题",
+                onClick = onOpenImport,
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             SettingRow(

@@ -13,36 +13,42 @@ import androidx.compose.ui.graphics.Color
 @Immutable
 data class EzSemanticColors(
     val success: Color,
+    val onSuccess: Color,
     val successContainer: Color,
     val onSuccessContainer: Color,
     val warning: Color,
     val warningContainer: Color,
     val onWarningContainer: Color,
     val danger: Color,
+    val onDanger: Color,
     val dangerContainer: Color,
     val onDangerContainer: Color,
 )
 
 internal val LightSemanticColors = EzSemanticColors(
     success = Green600,
+    onSuccess = Color.White,
     successContainer = Green50,
     onSuccessContainer = Green950,
     warning = Amber600,
     warningContainer = Amber50,
     onWarningContainer = Amber950,
     danger = Maroon600,
+    onDanger = Color.White,
     dangerContainer = Maroon50,
     onDangerContainer = Maroon950,
 )
 
 internal val DarkSemanticColors = EzSemanticColors(
     success = Green200,
+    onSuccess = Green950,
     successContainer = Green950,
     onSuccessContainer = Green50,
     warning = Amber200,
     warningContainer = Amber950,
     onWarningContainer = Amber50,
     danger = Maroon200,
+    onDanger = Maroon950,
     dangerContainer = Maroon950,
     onDangerContainer = Maroon50,
 )
