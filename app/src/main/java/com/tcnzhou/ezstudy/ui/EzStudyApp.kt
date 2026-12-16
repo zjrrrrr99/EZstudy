@@ -1,4 +1,4 @@
-﻿package com.tcnzhou.ezstudy.ui
+package com.tcnzhou.ezstudy.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
@@ -75,7 +75,7 @@ fun EzStudyApp(
     val scope = rememberCoroutineScope()
     val saveableStateHolder = rememberSaveableStateHolder()
 
-    // 提示条显示时长减半：默认 Short 约 4 秒，这里 2 秒自动收起
+    // 提示条显示时长：1 秒自动收起（系统默认 Short 约 4 秒，这里自己计时）
     var notifySeq by remember { mutableIntStateOf(0) }
     val notify: (String) -> Unit = { message ->
         notifySeq += 1
@@ -372,4 +372,4 @@ private fun EzStudyAppPreview() {
     }
 }
 
-private const val SNACKBAR_DURATION_MS = 2_000L
+private const val SNACKBAR_DURATION_MS = 1_000L
