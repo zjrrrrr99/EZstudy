@@ -16,6 +16,20 @@ data class SubjectWithCount(
     val questionCount: Int,
 )
 
+/** 今日统计聚合行。 */
+data class TodayStatsRow(
+    val total: Int = 0,
+    val correct: Int = 0,
+    val wrong: Int = 0,
+    val durationMs: Long = 0,
+)
+
+/** 学科已作答题目数。 */
+data class SubjectProgressRow(
+    val subjectId: Long,
+    val done: Int,
+)
+
 /** 章节 + 统计（题目数）。草稿不计入。 */
 data class ChapterWithCount(
     @Embedded val chapter: ChapterEntity,
@@ -295,6 +309,32 @@ data class ChapterStat(
 interface AttemptDao {
     @Insert
     suspend fun insert(entity: AttemptEntity): Long
+
+    /** 今日统计：按作答次数聚合（重复作答重复计），"今日"边界由调用方传 0 点时间戳。 */
+    @Query(
+        """
+        SELECT COUNT(*) AS total,
+               COALESCE(SUM(CASE WHEN isCorrect = 1 THEN 1 ELSE 0 END), 0) AS correct,
+               COALESCE(SUM(CASE WHEN isCorrect = 0 THEN 1 ELSE 0 END), 0) AS wrong,
+               COALESCE(SUM(durationMs), 0) AS durationMs
+        FROM attempts
+        WHERE answeredAt >= :since
+        """
+    )
+    fun observeTodayStats(since: Long): Flow<TodayStatsRow>
+
+    /** 每个学科「做过至少一次的不同题目数」，用于学科列表进度条。草稿不计。 */
+    @Query(
+        """
+        SELECT q.subjectId AS subjectId,
+               COUNT(DISTINCT a.questionId) AS done
+        FROM attempts a
+        INNER JOIN questions q ON q.id = a.questionId
+        WHERE q.status != 'draft'
+        GROUP BY q.subjectId
+        """
+    )
+    fun observeSubjectProgress(): Flow<List<SubjectProgressRow>>
 
     /**
      * 错题本：曾经答错、且"最后一次答错之后连续答对的次数 < 3"。

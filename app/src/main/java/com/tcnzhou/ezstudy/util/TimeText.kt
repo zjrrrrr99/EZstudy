@@ -95,4 +95,29 @@ object TimeText {
 
     fun minuteOf(millis: Long): Int =
         Calendar.getInstance().apply { timeInMillis = millis }.get(Calendar.MINUTE)
+
+    /** 本机当天 0 点（毫秒）。今日统计的边界。 */
+    fun startOfToday(): Long = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    /** "14:22:03" */
+    fun clockLabel(millis: Long): String =
+        SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(millis))
+
+    /** 答题时长的紧凑显示："8s" / "12m" / "1h05m"（不足 1 分钟显示秒，避免 0m 看着像没计时） */
+    fun durationShort(millis: Long): String {
+        if (millis < MINUTE) return "${millis / 1000}s"
+        val totalMinutes = millis / MINUTE
+        return if (totalMinutes < 60) {
+            "${totalMinutes}m"
+        } else {
+            val hours = totalMinutes / 60
+            val minutes = totalMinutes % 60
+            "${hours}h${minutes.toString().padStart(2, '0')}m"
+        }
+    }
 }

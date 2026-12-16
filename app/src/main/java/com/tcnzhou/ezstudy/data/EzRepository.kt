@@ -19,6 +19,8 @@ import com.tcnzhou.ezstudy.data.local.QuestionStatRow
 import com.tcnzhou.ezstudy.data.local.QuestionTagEntity
 import com.tcnzhou.ezstudy.data.local.SubjectEntity
 import com.tcnzhou.ezstudy.data.local.SubjectWithCount
+import com.tcnzhou.ezstudy.data.local.SubjectProgressRow
+import com.tcnzhou.ezstudy.data.local.TodayStatsRow
 import com.tcnzhou.ezstudy.data.local.TagEntity
 import com.tcnzhou.ezstudy.data.model.QuestionType
 import com.tcnzhou.ezstudy.data.importer.ParsedQuestion
@@ -181,6 +183,10 @@ class EzRepository(context: Context) {
     }
 
     fun observeWrongQuestions(): Flow<List<QuestionEntity>> = attemptDao.observeWrongQuestions()
+
+    fun observeTodayStats(since: Long): Flow<TodayStatsRow> = attemptDao.observeTodayStats(since)
+
+    fun observeSubjectProgress(): Flow<List<SubjectProgressRow>> = attemptDao.observeSubjectProgress()
 
     fun observeChapterStats(): Flow<List<ChapterStat>> = attemptDao.observeChapterStats()
 

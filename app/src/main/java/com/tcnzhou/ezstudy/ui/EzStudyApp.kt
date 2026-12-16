@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,24 +73,53 @@ fun EzStudyApp() {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text(nav.title) },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
-                ),
-                navigationIcon = {
-                    if (nav.canPop) {
-                        IconButton(onClick = { nav.pop() }) {
+            if (nav.top == Destination.Tabs && nav.tab == MainTab.Bank) {
+                // 题库首页：左菜单（待定）/ 居中标题 / 右搜索（待定）
+                CenterAlignedTopAppBar(
+                    title = { Text("题库") },
+                    navigationIcon = {
+                        IconButton(onClick = { notify("菜单功能待定") }) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "返回",
+                                imageVector = Icons.Filled.Menu,
+                                contentDescription = "菜单",
                             )
                         }
-                    }
-                },
-            )
+                    },
+                    actions = {
+                        IconButton(onClick = { notify("搜索功能待定") }) {
+                            Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = "搜索",
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                        titleContentColor = MaterialTheme.colorScheme.onBackground,
+                        navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
+                        actionIconContentColor = MaterialTheme.colorScheme.onBackground,
+                    ),
+                )
+            } else {
+                TopAppBar(
+                    title = { Text(nav.title) },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                        titleContentColor = MaterialTheme.colorScheme.onBackground,
+                        navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
+                    ),
+                    navigationIcon = {
+                        if (nav.canPop) {
+                            IconButton(onClick = { nav.pop() }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "返回",
+                                )
+                            }
+                        }
+                    },
+                )
+            }
         },
         bottomBar = {
             if (nav.top == Destination.Tabs) {
@@ -149,6 +181,8 @@ fun EzStudyApp() {
                         onOpenAllQuestions = { nav.push(Destination.QuestionList(chapterId = -1, subjectId = -1)) },
                         onOpenImport = { nav.push(Destination.Import) },
                         onOpenDrafts = { nav.push(Destination.DraftBox) },
+                        onOpenWrongBook = { nav.push(Destination.WrongBook) },
+                        onOpenHistory = { nav.push(Destination.History) },
                         notify = notify,
                     )
 

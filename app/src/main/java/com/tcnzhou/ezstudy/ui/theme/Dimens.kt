@@ -31,4 +31,7 @@ object EzDimens {
 
     /** 列表项最小高度 */
     val rowMinHeight = 56.dp
+
+    /** 功能按钮图标尺寸 */
+    val icon = 24.dp
 }
