@@ -1,0 +1,157 @@
+package com.tcnzhou.ezstudy.ui.nav
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.tcnzhou.ezstudy.ui.quiz.QuizLaunch
+
+/**
+ * 全屏页面。底部 Tab 属于 [Destination.Tabs] 内部状态，不单独占栈。
+ *
+ * 页面参数直接放在 data class 里，栈用 route 字符串持久化（见 [toRoute]），
+ * 这样进程被杀后能恢复到原页面。
+ */
+sealed interface Destination {
+    data object Tabs : Destination
+    data object AiSettings : Destination
+    data object ComponentGallery : Destination
+    data class SubjectDetail(val subjectId: Long) : Destination
+    data class QuestionList(val chapterId: Long, val subjectId: Long) : Destination
+    data class QuestionEdit(
+        val chapterId: Long,
+        val subjectId: Long,
+        val questionId: Long? = null,
+    ) : Destination
+
+    data object QuizSetup : Destination
+    data class QuizRun(val launch: QuizLaunch) : Destination
+    data object WrongBook : Destination
+    data object Stats : Destination
+    data object Import : Destination
+    data object History : Destination
+    data object DraftBox : Destination
+    data object Backup : Destination
+}
+
+/** 底部四个主 Tab。 */
+enum class MainTab(val label: String, val icon: ImageVector) {
+    Practice("刷题", Icons.Filled.PlayArrow),
+    Bank("题库", Icons.AutoMirrored.Filled.List),
+    Homework("作业", Icons.Filled.Notifications),
+    Profile("我的", Icons.Filled.Person),
+}
+
+fun Destination.toRoute(): String = when (this) {
+    Destination.Tabs -> "tabs"
+    Destination.AiSettings -> "ai"
+    Destination.ComponentGallery -> "gallery"
+    is Destination.SubjectDetail -> "subject:$subjectId"
+    is Destination.QuestionList -> "list:$chapterId:$subjectId"
+    is Destination.QuestionEdit -> "edit:$chapterId:$subjectId:${questionId ?: -1L}"
+    Destination.QuizSetup -> "quizsetup"
+    is Destination.QuizRun -> launch.toRoute()
+    Destination.WrongBook -> "wrongbook"
+    Destination.Stats -> "stats"
+    Destination.Import -> "import"
+    Destination.History -> "history"
+    Destination.DraftBox -> "drafts"
+    Destination.Backup -> "backup"
+}
+
+fun destinationFromRoute(route: String): Destination {
+    val parts = route.split(":")
+    fun at(index: Int): Long = parts.getOrNull(index)?.toLongOrNull() ?: -1L
+    return when (parts.firstOrNull()) {
+        "ai" -> Destination.AiSettings
+        "gallery" -> Destination.ComponentGallery
+        "subject" -> Destination.SubjectDetail(at(1))
+        "list" -> Destination.QuestionList(chapterId = at(1), subjectId = at(2))
+        "edit" -> Destination.QuestionEdit(
+            chapterId = at(1),
+            subjectId = at(2),
+            questionId = at(3).takeIf { it > 0 },
+        )
+
+        "quizsetup" -> Destination.QuizSetup
+        "quiz" -> Destination.QuizRun(QuizLaunch.fromParts(parts))
+        "wrongbook" -> Destination.WrongBook
+        "stats" -> Destination.Stats
+        "import" -> Destination.Import
+        "history" -> Destination.History
+        "drafts" -> Destination.DraftBox
+        "backup" -> Destination.Backup
+        else -> Destination.Tabs
+    }
+}
+
+@Stable
+class NavState(
+    initialTab: MainTab = MainTab.Practice,
+    initialStack: List<Destination> = listOf(Destination.Tabs),
+) {
+    var tab by mutableStateOf(initialTab)
+        private set
+
+    private val stack = mutableStateListOf<Destination>().apply { addAll(initialStack) }
+
+    val top: Destination get() = stack.last()
+    val destinations: List<Destination> get() = stack.toList()
+    val canPop: Boolean get() = stack.size > 1
+
+    val title: String
+        get() = when (val current = top) {
+            Destination.Tabs -> tab.label
+            Destination.AiSettings -> "AI 接入设置"
+            Destination.ComponentGallery -> "组件样例"
+            is Destination.SubjectDetail -> "学科"
+            is Destination.QuestionList -> if (current.chapterId < 0) "全部题目" else "题目列表"
+            is Destination.QuestionEdit -> if (current.questionId == null) "新增题目" else "编辑题目"
+            Destination.QuizSetup -> "选择范围"
+            is Destination.QuizRun -> if (current.launch.mode.name == "Review") "背题" else "刷题"
+            Destination.WrongBook -> "错题本"
+            Destination.Stats -> "刷题统计"
+            Destination.Import -> "批量导入"
+            Destination.History -> "做题历史"
+            Destination.DraftBox -> "草稿箱"
+            Destination.Backup -> "备份与题库包"
+        }
+
+    fun selectTab(next: MainTab) {
+        tab = next
+        while (stack.size > 1) stack.removeAt(stack.lastIndex)
+    }
+
+    fun push(destination: Destination) {
+        if (stack.last() != destination) stack.add(destination)
+    }
+
+    fun pop() {
+        if (stack.size > 1) stack.removeAt(stack.lastIndex)
+    }
+}
+
+@Composable
+fun rememberNavState(initialTab: MainTab = MainTab.Practice): NavState {
+    val saver = listSaver<NavState, String>(
+        save = { nav -> listOf(nav.tab.name) + nav.destinations.map { it.toRoute() } },
+        restore = { saved ->
+            val tab = MainTab.entries.firstOrNull { it.name == saved.firstOrNull() } ?: initialTab
+            val stack = saved.drop(1)
+                .map { destinationFromRoute(it) }
+                .ifEmpty { listOf(Destination.Tabs) }
+            NavState(initialTab = tab, initialStack = stack)
+        },
+    )
+    return rememberSaveable(saver = saver) { NavState(initialTab = initialTab) }
+}
