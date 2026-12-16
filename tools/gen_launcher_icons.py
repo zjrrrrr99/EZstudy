@@ -1,4 +1,4 @@
-"""生成传统启动图标（mdpi~xxxhdpi，方形 + 圆形），与自适应图标的矢量设计保持一致。
+﻿"""生成传统启动图标（mdpi~xxxhdpi，方形 + 圆形），与自适应图标的矢量设计保持一致。
 
 自适应图标（Android 8+）读 mipmap-anydpi-v26 的 XML，不走这里；
 这里只给 Android 7 及以下用。
@@ -16,7 +16,7 @@ SIZES = {
     "xxhdpi": 144,
     "xxxhdpi": 192,
 }
-RES = r"<workspace>\EZstudy\app\src\main\res"
+RES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", "src", "main", "res")
 
 BASE = 108
 K = 0.92

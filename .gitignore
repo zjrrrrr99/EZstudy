@@ -1,4 +1,4 @@
-﻿*.iml
+*.iml
 .gradle
 /local.properties
 /.idea/caches
@@ -16,3 +16,15 @@ local.properties
 .kotlin/
 .idea/
 *.orig
+
+# 本机私有文件（不入库）
+测试材料/
+交付物/
+apikey*
+*.apk
+*.aab
+*.apk.*
+*.jks
+*.keystore
+.env
+.env.*

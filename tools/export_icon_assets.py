@@ -1,11 +1,11 @@
-"""导出图标资产：商店用 512×512 + 一张安全区检查图。
+﻿"""导出图标资产：商店用 512×512 + 一张安全区检查图。
 
 安全区检查图用来确认"中心 66dp 圆"之外的图形会不会被启动器裁掉。
 """
 import os
 from PIL import Image, ImageDraw
 
-OUT = r"<workspace>\交付物\P6.1-应用图标"
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "交付物", "P6.1-应用图标")
 os.makedirs(OUT, exist_ok=True)
 
 BASE = 108
