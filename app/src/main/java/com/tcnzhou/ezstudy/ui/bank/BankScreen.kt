@@ -115,7 +115,11 @@ fun BankScreen(
         verticalArrangement = Arrangement.spacedBy(EzDimens.m),
     ) {
         item {
-            BankBannerCarousel(onClick = onOpenImport)
+            BankBannerCarousel(
+                onOpenImport = onOpenImport,
+                onOpenFavorites = onOpenFavorites,
+                onOpenWrongBook = onOpenWrongBook,
+            )
         }
 
         item {

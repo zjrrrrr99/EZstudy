@@ -27,33 +27,34 @@ import com.tcnzhou.ezstudy.R
 import com.tcnzhou.ezstudy.ui.theme.EzDimens
 import kotlinx.coroutines.delay
 
-/** 素材图原始比例（1142×360），按这个比例留高度。 */
-private const val BANNER_ASPECT = 1142f / 360f
+/** 素材图原始比例（3548×1183），按这个比例留高度。 */
+private const val BANNER_ASPECT = 3548f / 1183f
 
-private const val BANNER_PAGES = 2
 private const val AUTO_SCROLL_MS = 4000L
 
 /**
- * 顶部横幅轮播。
- *
- * - 自动每 4 秒翻一页；手指滑动期间不自动翻
- * - 两张目前用同一张素材图（按需求先做滚动效果）
- * - 点击统一走 [onClick]（当前指向「批量导入」）
- * - 底部圆点是自绘的，素材图自带的圆点不管
+ * 顶部横幅轮播：批量导入 / 收藏夹 / 错题本 三张图，点了跳对应功能。
+ * 自动每 4 秒翻一页；手指滑动期间不自动翻；底部圆点自绘。
  */
 @Composable
 fun BankBannerCarousel(
     modifier: Modifier = Modifier,
-    onClick: () -> Unit,
+    onOpenImport: () -> Unit,
+    onOpenFavorites: () -> Unit,
+    onOpenWrongBook: () -> Unit,
 ) {
-    val pagerState = rememberPagerState(pageCount = { BANNER_PAGES })
+    val pages = listOf(
+        BannerPage(R.drawable.banner_import, "批量导入", onOpenImport),
+        BannerPage(R.drawable.banner_favorites, "收藏夹", onOpenFavorites),
+        BannerPage(R.drawable.banner_wrongbook, "错题本", onOpenWrongBook),
+    )
+    val pagerState = rememberPagerState(pageCount = { pages.size })
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(pages.size) {
         while (true) {
             delay(AUTO_SCROLL_MS)
             if (!pagerState.isScrollInProgress) {
-                val next = (pagerState.currentPage + 1) % BANNER_PAGES
-                pagerState.animateScrollToPage(next)
+                pagerState.animateScrollToPage((pagerState.currentPage + 1) % pages.size)
             }
         }
     }
@@ -67,14 +68,15 @@ fun BankBannerCarousel(
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxSize(),
-        ) {
+        ) { page ->
+            val item = pages[page]
             Image(
-                painter = painterResource(id = R.drawable.banner_demo),
-                contentDescription = "题库横幅",
+                painter = painterResource(id = item.imageRes),
+                contentDescription = item.label,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .clickable(onClick = onClick),
+                    .clickable(onClick = item.onClick),
             )
         }
 
@@ -84,7 +86,7 @@ fun BankBannerCarousel(
                 .padding(bottom = EzDimens.s),
             horizontalArrangement = Arrangement.spacedBy(EzDimens.xs),
         ) {
-            repeat(BANNER_PAGES) { index ->
+            repeat(pages.size) { index ->
                 val selected = pagerState.currentPage == index
                 Box(
                     modifier = Modifier
@@ -102,3 +104,9 @@ fun BankBannerCarousel(
         }
     }
 }
+
+private data class BannerPage(
+    val imageRes: Int,
+    val label: String,
+    val onClick: () -> Unit,
+)
