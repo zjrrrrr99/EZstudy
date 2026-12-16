@@ -38,4 +38,7 @@ object EzDimens {
     /** 头像尺寸：列表头 / 资料编辑页 */
     val avatar = 64.dp
     val avatarLarge = 96.dp
+
+    /** 弹窗里长列表的最大高度 */
+    val dialogListMaxHeight = 360.dp
 }
