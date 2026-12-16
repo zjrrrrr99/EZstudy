@@ -107,9 +107,16 @@
 
 > `local.properties` 不入库，Android Studio 会自动生成；命令行构建需要 `ANDROID_HOME` 或 `local.properties` 里的 `sdk.dir`。
 
+### 两种安装包
+
+| 包 | 大小 | 说明 |
+|---|---|---|
+| 通用双架构（默认构建） | 约 27 MB | arm64 + x86_64，模拟器也能装 |
+| arm64 真机包 | 约 16 MB | 只保留 arm64-v8a；把 `ndk.abiFilters` 临时改成只留 `arm64-v8a` 后 `:app:assembleRelease`（默认配置保持双架构） |
+
 ### 关于体积
 
-Release 包约 26 MB（含 arm64 + x86_64），其中约 84% 是 ML Kit 的离线 OCR native 库；只保留 arm64 时约 15 MB。
+Release 通用包约 27 MB（含 arm64 + x86_64），其中约 84% 是 ML Kit 的离线 OCR native 库；只保留 arm64 时约 16 MB。
 
 ### 关于签名
 
